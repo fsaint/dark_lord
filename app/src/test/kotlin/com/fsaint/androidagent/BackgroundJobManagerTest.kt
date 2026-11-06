@@ -121,6 +121,7 @@ class BackgroundJobManagerTest {
             onStartMicrophone = { ToolResult(success = true, payload = Unit) },
             onStopMicrophone = { ToolResult<Any>(false, error = ToolError.APP_NOT_RUNNING) },
             onRecordMicrophone = { ToolResult(false, error = ToolError.APP_NOT_RUNNING) },
+            storeVideo = { it },
         )
         val manager = manager(scope = backgroundScope, lease = lease)
 
@@ -144,6 +145,7 @@ class BackgroundJobManagerTest {
             onStartMicrophone = { ToolResult(success = true, payload = Unit) },
             onStopMicrophone = { ToolResult<Any>(false, error = ToolError.APP_NOT_RUNNING) },
             onRecordMicrophone = { ToolResult(false, error = ToolError.APP_NOT_RUNNING) },
+            storeVideo = { it },
         )
 
         val stopped = controls.handlers().getValue("camera.stopVideo")(ToolCall("camera.stopVideo"))

@@ -19,6 +19,8 @@ internal class DirectMediaControlHandlers(
     private val onStartMicrophone: suspend (MicrophoneStartRequest) -> ToolResult<Unit>,
     private val onStopMicrophone: suspend () -> ToolResult<*>,
     private val onRecordMicrophone: suspend (ToolCall) -> ToolResult<Any>,
+    /** Saves a stopped clip as an artifact; the model gets its opaque id, never the file path. */
+    private val storeVideo: (VideoClip) -> Any,
 ) {
     fun handlers(): Map<String, suspend (ToolCall) -> ToolResult<Any>> = mapOf(
         "camera.startVideo" to ::startVideo,
@@ -42,7 +44,18 @@ internal class DirectMediaControlHandlers(
         }
 
     private suspend fun stopVideo(): ToolResult<Any> =
-        stopIfOwner(VIDEO_OWNER) { onStopVideo().toAnyResult() }
+        stopIfOwner(VIDEO_OWNER) {
+            val stopped = onStopVideo()
+            val clip = stopped.payload
+            if (!stopped.success || clip == null) return@stopIfOwner stopped.toAnyResult()
+            try {
+                ToolResult(true, storeVideo(clip), verification = stopped.verification)
+            } catch (_: Exception) {
+                ToolResult(false, error = ToolError.FAILED, payload = "The video was recorded but could not be saved.")
+            } finally {
+                clip.file.delete()
+            }
+        }
 
     private suspend fun startMicrophone(call: ToolCall): ToolResult<Any> =
         acquireThenStart(MICROPHONE_OWNER) {

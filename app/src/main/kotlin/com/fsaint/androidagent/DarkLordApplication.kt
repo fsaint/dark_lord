@@ -582,6 +582,10 @@ class DarkLordApplication : Application() {
             onStartMicrophone = microphoneCapability::start,
             onStopMicrophone = microphoneCapability::stop,
             onRecordMicrophone = recordAudioArtifactHandler(),
+            storeVideo = { clip ->
+                require(clip.mimeType == "video/mp4") { "Unexpected video MIME type" }
+                artifactStore.store(clip.file.readBytes(), clip.mimeType)
+            },
         ).handlers()
 
     private fun wavArtifact(clip: MicrophoneClip): ByteArray {
