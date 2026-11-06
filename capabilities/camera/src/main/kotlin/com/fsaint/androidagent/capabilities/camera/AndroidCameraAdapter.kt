@@ -26,10 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AndroidCameraAdapter(context: Context) : CameraAdapter {
     private val appContext = context.applicationContext
     private val cameraManager = appContext.getSystemService(CameraManager::class.java)
-    private val videoLock = Any()
-    private var activeVideo: ActiveVideo? = null
-    private var completedVideo: VideoClip? = null
-    private var videoStarting = false
+    private val videos = VideoStopHandoff<ActiveVideo, VideoClip> { it.discardUncollected() }
 
     override fun permission(): CameraPermission = if (
         appContext.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -97,33 +94,23 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
     override suspend fun startVideo(request: VideoStartRequest): CameraOperationOutcome {
         if (!supported()) return CameraOperationOutcome.Unsupported
         if (!hasVideoPermissions()) return CameraOperationOutcome.PermissionRequired
-        synchronized(videoLock) {
-            if (videoStarting || activeVideo != null) return CameraOperationOutcome.DeviceBusy
-            videoStarting = true
-            completedVideo?.discardUncollected()
-            completedVideo = null
-        }
-
+        if (!videos.tryStart()) return CameraOperationOutcome.DeviceBusy
         return try {
             startVideoRecording(request)
         } finally {
-            synchronized(videoLock) { videoStarting = false }
+            videos.startFinished()
         }
     }
 
     override suspend fun stopVideo(): CameraVideoStopOutcome {
-        val existing = synchronized(videoLock) {
-            completedVideo?.also { completedVideo = null }
+        return when (val taken = videos.take()) {
+            is VideoStopHandoff.Taken.Collected -> CameraVideoStopOutcome.Success(taken.clip)
+            is VideoStopHandoff.Taken.Active -> finishVideo(taken.video)
+            VideoStopHandoff.Taken.None -> CameraVideoStopOutcome.NotFound
         }
-        if (existing != null) return CameraVideoStopOutcome.Success(existing)
-
-        val video = synchronized(videoLock) {
-            activeVideo?.also { activeVideo = null }
-        } ?: return CameraVideoStopOutcome.NotFound
-        return finishVideo(video, retainClip = false)
     }
 
-    override fun recordingVideo(): Boolean = synchronized(videoLock) { activeVideo != null }
+    override fun recordingVideo(): Boolean = videos.recording()
 
     private fun describe(cameraId: String): CameraDescription {
         val characteristics = cameraManager.getCameraCharacteristics(cameraId)
@@ -203,9 +190,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
 
             val active = ActiveVideo(openedCamera, recorderSession, thread, handler)
             timeout = Runnable { stopVideoAtLimit() }
-            synchronized(videoLock) {
-                activeVideo = active
-            }
+            videos.activate(active)
             handler.postDelayed(timeout, configuration.maxDurationMs.toLong())
             recordingStarted = true
             camera = null
@@ -269,17 +254,13 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
     }
 
     private fun stopVideoAtLimit() {
-        val video = synchronized(videoLock) {
-            activeVideo?.also { activeVideo = null }
-        } ?: return
-        finishVideo(video, retainClip = true)
+        videos.finishAtLimit { video -> (finishVideo(video) as? CameraVideoStopOutcome.Success)?.clip }
     }
 
-    private fun finishVideo(video: ActiveVideo, retainClip: Boolean): CameraVideoStopOutcome = try {
+    private fun finishVideo(video: ActiveVideo): CameraVideoStopOutcome = try {
         val clip = video.recorder.stop()
         video.camera.close()
         video.thread.quitSafely()
-        if (retainClip) synchronized(videoLock) { completedVideo = clip }
         CameraVideoStopOutcome.Success(clip)
     } catch (_: SecurityException) {
         video.recorder.abort()
