@@ -26,30 +26,18 @@ object SmsBroadcastReceiverDependencies {
 
 class SmsBroadcastReceiver(
     private val sink: SmsEventSink = SmsBroadcastReceiverDependencies.sink(),
+    private val provider: (Context) -> SmsProviderPort = ::ContentResolverSmsProvider,
 ) : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action !in INBOUND_SMS_ACTIONS) return
+        val action = intent.action ?: return
+        if (action !in INBOUND_SMS_ACTIONS) return
 
-        val subscriptionId = intent.subscriptionIdOrNull()
-        Telephony.Sms.Intents.getMessagesFromIntent(intent).forEachIndexed { index, message ->
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent).map { message ->
             val sender = message?.originatingAddress.orEmpty()
-            val source = sender.ifBlank { UNKNOWN_SMS_SOURCE }
-            Log.i("DarkLordSms", "received senderLength=${sender.length} senderSuffix=${sender.takeLast(4)}")
-            val timestamp = message?.timestampMillis ?: 0L
-            sink.publish(
-                AgentEvent(
-                    id = inboundEventId(subscriptionId, timestamp, source, index),
-                    type = "sms.received",
-                    source = source,
-                    occurredAtEpochMs = timestamp,
-                    payload = mapOf(
-                        "sender" to sender,
-                        "body" to message?.messageBody.orEmpty(),
-                        "subscriptionId" to (subscriptionId?.toString() ?: ""),
-                    ),
-                ),
-            )
+            Log.i("DarkLordSms", "received action=${action.substringAfterLast('.')} senderLength=${sender.length} senderSuffix=${sender.takeLast(4)}")
+            InboundSms(sender, message?.messageBody.orEmpty(), message?.timestampMillis ?: 0L)
         }
+        persistAndPublish(action, messages, intent.subscriptionIdOrNull(), provider(context), sink)
     }
 }
 
@@ -69,4 +57,4 @@ private val INBOUND_SMS_ACTIONS = setOf(
     Telephony.Sms.Intents.SMS_RECEIVED_ACTION,
 )
 
-private const val UNKNOWN_SMS_SOURCE = "unknown:sms"
+internal const val UNKNOWN_SMS_SOURCE = "unknown:sms"

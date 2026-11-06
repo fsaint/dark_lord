@@ -4,6 +4,7 @@ plugins {
 }
 
 android {
+    testOptions { unitTests.all { it.useJUnitPlatform() } }
     namespace = "com.fsaint.androidagent.capabilities.sms"
     compileSdk = 35
 
@@ -23,6 +24,9 @@ kotlin {
 }
 
 dependencies {
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     implementation(project(":core:model"))
     implementation(libs.kotlinx.coroutines.core)
     implementation("androidx.core:core-ktx:1.15.0")

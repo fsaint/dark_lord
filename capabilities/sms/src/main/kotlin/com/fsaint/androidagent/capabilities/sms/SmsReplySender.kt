@@ -23,6 +23,7 @@ class SmsReplySender internal constructor(
     private val sink: SmsEventSink,
     private val access: SmsAccess,
     private val transport: SmsTransport,
+    private val provider: SmsProviderPort = ContentResolverSmsProvider(context),
 ) {
     constructor(context: Context, sink: SmsEventSink) : this(
         context = context,
@@ -53,6 +54,7 @@ class SmsReplySender internal constructor(
         val resultReceivers = TransportResultReceivers(
             context = context,
             sink = sink,
+            provider = provider,
             destination = destination,
             body = body,
             subscriptionId = subscriptionId,
@@ -128,6 +130,7 @@ private class PlatformSmsTransport(private val context: Context) : SmsTransport 
 private class TransportResultReceivers(
     private val context: Context,
     private val sink: SmsEventSink,
+    private val provider: SmsProviderPort,
     private val destination: String,
     private val body: String,
     private val subscriptionId: Int?,
@@ -142,6 +145,7 @@ private class TransportResultReceivers(
     private val sentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             android.util.Log.i("DarkLordSms", "reply sent resultCode=$resultCode")
+            persistSentResult(provider, resultCode == Activity.RESULT_OK, destination, body, System.currentTimeMillis(), subscriptionId)
             publish("sms.sent", if (resultCode == Activity.RESULT_OK) VerificationState.UNVERIFIED else VerificationState.FAILED, resultCode)
             unregisterSent()
             if (resultCode != Activity.RESULT_OK) unregisterDelivered()
