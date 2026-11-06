@@ -1,0 +1,1518 @@
+{
+  "url": "http://127.0.0.1:8765",
+  "total": 54,
+  "passed": 24,
+  "verified": 24,
+  "expected_unavailable": 9,
+  "unverified": 15,
+  "failed": 6,
+  "results": [
+    {
+      "id": "battery",
+      "prompt": "What is the current battery level?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Your phone battery is at 100%.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "device.battery",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 5.23
+    },
+    {
+      "id": "volume",
+      "prompt": "What is the current media volume?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "The current media volume is set to about 27% (level 0.27).",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "audio.volume",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 4.74
+    },
+    {
+      "id": "wifi_status",
+      "prompt": "What is the current Wi-Fi status?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Wi‑Fi is enabled but not connected to a network.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "wifi.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 3.35
+    },
+    {
+      "id": "wifi_scan",
+      "prompt": "List the nearby Wi-Fi networks.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "wifi.scan returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I need location permission to scan nearby Wi‑Fi. Right now the app doesn’t have it.\n\nDo this:\n- Turn on Location: Settings > Location > On.\n- Grant location permission to the Dark Lord app: Settings > Apps > Dark Lord > Permissions > Location > Allow while using the app. (Precise location is optional but helps.)\n\nThen say “Scan now,” and I’ll list the networks.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "wifi.scan",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "wifi.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "location.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 21.31
+    },
+    {
+      "id": "bluetooth_status",
+      "prompt": "Is Bluetooth enabled?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "bluetooth.status returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I can’t read it right now—Bluetooth status permission is not granted to this app. \n\nIf you’d like, grant permission and I’ll check again:\n- Open Settings > Apps > Dark Lord (or the app you’re using) > Permissions\n- Enable Nearby devices (Bluetooth)\n\nTell me when that’s done, and I’ll re-check. Alternatively, you can check quickly via Quick Settings: swipe down and look for the Bluetooth tile (On/Off).",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "bluetooth.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 10.97
+    },
+    {
+      "id": "bluetooth_devices",
+      "prompt": "List paired Bluetooth devices.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "bluetooth.devices returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I can’t read paired devices yet—Android permission is required for this app.\n\nPlease grant it:\n- Open Settings > Apps > Dark Lord > Permissions\n- Allow “Nearby devices” (or “Bluetooth”/“Connect to Bluetooth devices”)\n\nThen say “Retry” and I’ll list your paired Bluetooth devices. If you’d like, I can try to open the Settings app for you—just say “Open Settings.”",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "bluetooth.devices",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "bluetooth.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 18.67
+    },
+    {
+      "id": "location_status",
+      "prompt": "Is location available?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "location.status returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I can’t verify right now—location permission for this app is not granted. Please allow Location for the Dark Lord app and ensure device Location is turned on, then I can re-check. Steps:\n- Settings > Apps > Dark Lord > Permissions > Location > Allow\n- Settings > Location > On\n\nTell me when it’s granted and I’ll check again.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "location.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 10.54
+    },
+    {
+      "id": "nfc_status",
+      "prompt": "Is NFC available?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Required tool nfc.status failed with PERMISSION_REQUIRED.",
+      "reply": "I tried to read the phone’s NFC status, but the app doesn’t have the required permission, so I can’t verify it right now.\n\nTo let me check automatically:\n- Go to Settings > Apps > Dark Lord (this app) > Permissions, and allow the NFC/Nearby Devices-related permission if shown. Then ask me to check again.\n\nTo check manually:\n- Open Settings and search for “NFC.” If you see an NFC setting or toggle, the device supports it; turn it on to enable. If no NFC setting appears, the device likely doesn’t have NFC.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "nfc.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 15.82
+    },
+    {
+      "id": "usb_status",
+      "prompt": "What is the USB connection status?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "usb.status returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I can’t read the USB status yet—permission is required for USB access and hasn’t been granted.\n\nPlease grant USB/“Nearby devices” permission to the Dark Lord app (Settings > Apps > Dark Lord > Permissions), or plug in a USB device and approve the “Allow access” prompt. Tell me when it’s granted, and I’ll recheck immediately.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "usb.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 11.86
+    },
+    {
+      "id": "sensors",
+      "prompt": "List the device sensors.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Required tool sensors.list failed with PERMISSION_REQUIRED.",
+      "reply": "I tried, but the phone denied sensor access. Please grant the app permission, then I can list them.\n\nDo one of the following:\n- If you see a permission prompt now, tap Allow.\n- Or go to Settings > Apps > Dark Lord > Permissions, and enable Body sensors and/or Physical activity (names vary by device).\n\nTell me “Try again” once you’ve granted it.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "sensors.list",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 24.37
+    },
+    {
+      "id": "apps",
+      "prompt": "List the installed apps.",
+      "side_effect": false,
+      "status": 500,
+      "error": "{\"error\":\"SocketTimeoutException: timeout\"}",
+      "outcome": "failed",
+      "passed": false,
+      "reason": "The chat endpoint returned an HTTP error.",
+      "duration_seconds": 180.51
+    },
+    {
+      "id": "contacts",
+      "prompt": "List my contacts.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "contacts.list returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I can’t read your contacts yet—Dark Lord doesn’t have Contacts permission.\n\nGrant it, then I’ll list them right away:\n- Open Settings > Apps > Dark Lord > Permissions > Contacts > Allow\n\nWant me to open Settings for you now? Once you’ve allowed it, say “retry” and tell me if you want the list sorted (name, last name) or exported to CSV.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "contacts.list",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "apps.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "accessibility.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 24.38
+    },
+    {
+      "id": "notifications",
+      "prompt": "Read my current notifications.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Missing required tool execution in order: notifications.read.",
+      "reply": "I can read your notifications, but I need one of these permissions first:\n\n- One-time screen capture consent (quickest)\n- Enable the Dark Lord accessibility service (persistent)\n\nWhich do you prefer?\n\nIf you choose screen capture:\n- I’ll trigger the system prompt; tap “Start now.”\n- Then pull down your notification shade so it’s visible, and I’ll capture again to read it.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "screen.capture",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "accessibility.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 40.65
+    },
+    {
+      "id": "files",
+      "prompt": "List the files available to Dark Lord.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "files.list returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "I couldn’t list Dark Lord’s files because the app doesn’t have the required permission yet (permission_required).\n\nTo enable it:\n- Open Settings > Apps > Dark Lord > Permissions\n- Allow Files and media (or Photos and videos, depending on your Android version)\n\nThen say “Try again” and I’ll list the files in Dark Lord’s private workspace.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "files.list",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 9.64
+    },
+    {
+      "id": "accessibility_status",
+      "prompt": "What is the accessibility service status?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Accessibility service status:\n- Enabled: false\n- Connected: false",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "accessibility.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 3.51
+    },
+    {
+      "id": "open_google",
+      "prompt": "Search the web for Android battery optimization documentation.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Conversation did not finish normally: TURN_LIMIT.",
+      "reply": "Here are the most relevant official Android Developers docs on battery optimization:\n\n- Optimize for Doze and App Standby\n  https://developer.android.com/training/monitoring-device-state/doze-standby\n  Overview of Doze and App Standby, their restrictions, how to adapt apps (while-idle alarms, FCM RemoteNotification), testing with adb, and acceptable exemption use cases.\n\n- Power management resource limits\n  https://developer.android.com/topic/performance/power/power-details\n  Detailed tables of how jobs, alarms, network, and FCM are limited based on device state (charging, screen on/off, Doze), app state, and App Standby Buckets, with quota guidance and behavior changes across Android versions.\n\nWant me to extract the key restrictions and allowances (alarms, jobs, network) into a quick reference, or pull in related docs like App Standby Buckets and background execution limits?",
+      "stopReason": "TURN_LIMIT",
+      "toolCalls": [
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 2598,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 2598,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 2555,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 2837,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 2598,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.open",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "developer.android.com",
+              "textLength": 26420,
+              "linkCount": 50,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "www.bing.com",
+              "textLength": 3499,
+              "linkCount": 10,
+              "truncated": false
+            }
+          }
+        },
+        {
+          "tool": "browser.open",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "developer.android.com",
+              "textLength": 20663,
+              "linkCount": 50,
+              "truncated": false
+            }
+          }
+        }
+      ],
+      "duration_seconds": 63.16
+    },
+    {
+      "id": "open_https",
+      "prompt": "Open https://example.com in the browser.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Opened. The page says: “Example Domain. This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.”",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "browser.open",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "example.com",
+              "textLength": 171,
+              "linkCount": 0,
+              "truncated": false
+            }
+          }
+        }
+      ],
+      "duration_seconds": 5.64
+    },
+    {
+      "id": "read_web",
+      "prompt": "Read the page currently open in the browser.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "The browser is on https://example.com. Page text:\n“Example Domain\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.”",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "browser.read",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "page": {
+              "host": "example.com",
+              "textLength": 171,
+              "linkCount": 0,
+              "truncated": false
+            }
+          }
+        }
+      ],
+      "duration_seconds": 3.61
+    },
+    {
+      "id": "take_picture",
+      "prompt": "Take a picture and save it as an artifact.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Photo captured and saved as an artifact with id: artifact_bbf0908f-0fc6-43ce-87f3-8f9b6059aa42. Would you like me to send it somewhere or analyze it?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "camera.capture",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_bbf0908f-0fc6-43ce-87f3-8f9b6059aa42",
+                "mimeType": "image/jpeg",
+                "sizeBytes": 708825
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 6.32
+    },
+    {
+      "id": "picture_metadata",
+      "prompt": "Take a picture, then describe the resulting artifact metadata.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Photo captured.\n\nHere’s the artifact metadata:\n- id: artifact_8de8a888-ba85-4901-917c-4aee7e04218a\n- mimeType: image/jpeg\n- sizeBytes: 709691\n- createdAtEpochMs: 1793944214520\n- expiresAtEpochMs: 1794030614520",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "camera.capture",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_8de8a888-ba85-4901-917c-4aee7e04218a",
+                "mimeType": "image/jpeg",
+                "sizeBytes": 709691
+              }
+            ]
+          }
+        },
+        {
+          "tool": "artifact.metadata",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_8de8a888-ba85-4901-917c-4aee7e04218a",
+                "mimeType": "image/jpeg",
+                "sizeBytes": 709691
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 7.89
+    },
+    {
+      "id": "take_video",
+      "prompt": "Take a short video if the camera tool supports it; otherwise explain the limitation.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Your 2-second video is recorded and ready. Let me know if you want me to send or save it somewhere, or capture another clip with different settings.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "COMPLETED",
+            "artifacts": [
+              {
+                "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                "mimeType": "video/mp4",
+                "sizeBytes": 977504
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 11.15
+    },
+    {
+      "id": "python_expression",
+      "prompt": "Use Python to calculate 137 * 29. Print only the resulting integer, then report it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "3973",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "979d26d3a739d909d5a2d358068f1f3fe1364dc888883e5eaae71d57c745c827",
+            "stdoutJsonSha256": "979d26d3a739d909d5a2d358068f1f3fe1364dc888883e5eaae71d57c745c827",
+            "stdoutLength": 5
+          }
+        }
+      ],
+      "duration_seconds": 7.73
+    },
+    {
+      "id": "python_json",
+      "prompt": "Use Python to parse this JSON. Print only the extracted name, then report it: {\"name\":\"Dark Lord\"}.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Dark Lord",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "7e9b68c39eaf575ef5d670edd8c7d1013c2851052a07058008219a9403a18f52",
+            "stdoutLength": 10
+          }
+        }
+      ],
+      "duration_seconds": 6.12
+    },
+    {
+      "id": "python_date",
+      "prompt": "Use Python standard-library datetime to parse 2026-09-01T12:34:56-07:00. Print only the parsed datetime.isoformat() value, then report it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "2026-09-01T12:34:56-07:00\n\nParsed with datetime.fromisoformat and reported via dt.isoformat().",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "40e4fb84162605b75c22705a0a830c0f1bb89f882d78e09b21d54f2e729164b7",
+            "stdoutLength": 26
+          }
+        }
+      ],
+      "duration_seconds": 9.04
+    },
+    {
+      "id": "python_yaml",
+      "prompt": "Use Python PyYAML to parse 'enabled: true'. Print only the Python boolean value of enabled, then report it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "True",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "3cbc87c7681f34db4617feaa2c8801931bc5e42d8d0f560e756dd4cd92885f18",
+            "stdoutJsonSha256": "3cbc87c7681f34db4617feaa2c8801931bc5e42d8d0f560e756dd4cd92885f18",
+            "stdoutLength": 5
+          }
+        }
+      ],
+      "duration_seconds": 8.79
+    },
+    {
+      "id": "python_qr",
+      "prompt": "Use Python qrcode to create a QR artifact for https://example.com.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Created. Artifact id: artifact_183c4be2-c5e7-41b9-be65-8edd5bcf7746",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "911604e2c88b31d13175e890a5b63288029928f3e5f0906d5a4f38a7b6e55238",
+            "stdoutJsonSha256": "911604e2c88b31d13175e890a5b63288029928f3e5f0906d5a4f38a7b6e55238",
+            "stdoutLength": 46,
+            "artifacts": [
+              {
+                "id": "artifact_183c4be2-c5e7-41b9-be65-8edd5bcf7746",
+                "mimeType": "image/png",
+                "sizeBytes": 551
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 9.21
+    },
+    {
+      "id": "python_image",
+      "prompt": "Use Python Pillow to create a 64 by 64 red PNG artifact.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Created. Artifact id: artifact_16772d16-99a7-436b-b7b0-646d2bc00606",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "7a481ec6c842d82ad5e4f5517702fa0e2c0ea54ed99c21fde2a50a028cc3b558",
+            "stdoutJsonSha256": "7a481ec6c842d82ad5e4f5517702fa0e2c0ea54ed99c21fde2a50a028cc3b558",
+            "stdoutLength": 46,
+            "artifacts": [
+              {
+                "id": "artifact_16772d16-99a7-436b-b7b0-646d2bc00606",
+                "mimeType": "image/png",
+                "sizeBytes": 152
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 5.45
+    },
+    {
+      "id": "python_html",
+      "prompt": "Use Python BeautifulSoup to extract the title from '<title>Test</title>'. Print only the title text, then report it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Test\n\nExtracted title: Test",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25",
+            "stdoutJsonSha256": "532eaabd9574880dbf76b9b8cc00832c20a6ec113d682299550d7a6e0f345e25",
+            "stdoutLength": 5
+          }
+        }
+      ],
+      "duration_seconds": 11.06
+    },
+    {
+      "id": "python_excel",
+      "prompt": "Use Python openpyxl to create a workbook with one cell containing Dark Lord.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Created. Artifact id: artifact_f4ae83ee-79b3-4541-8718-aaf85f733c75",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "f67d7b3cf67874722f422623398d97d6313c4fff730e1021aa82e84c6d45af48",
+            "stdoutJsonSha256": "f67d7b3cf67874722f422623398d97d6313c4fff730e1021aa82e84c6d45af48",
+            "stdoutLength": 46,
+            "artifacts": [
+              {
+                "id": "artifact_f4ae83ee-79b3-4541-8718-aaf85f733c75",
+                "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "sizeBytes": 4826
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 9.22
+    },
+    {
+      "id": "python_saved",
+      "prompt": "Save a Python script named api_smoke that prints exactly 'ok', then run it and report its output.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "ok",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.save",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "python.run",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+            "stdoutJsonSha256": "2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+            "stdoutLength": 2
+          }
+        }
+      ],
+      "duration_seconds": 12.39
+    },
+    {
+      "id": "artifact_list",
+      "prompt": "List the available artifacts.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Missing required tool execution in order: artifact.list.",
+      "reply": "Here’s what I can find right now:\n\n- artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77 — video/mp4 — 977,504 bytes — created 2026-11-06T05:50:27.281Z — expires 2026-11-07T05:50:27.281Z\n\nWant me to open it, send it (e.g., via Telegram), or download it?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "files.list",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                  "mimeType": "video/mp4",
+                  "sizeBytes": 977504
+                }
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        },
+        {
+          "tool": "artifact.metadata",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                "mimeType": "video/mp4",
+                "sizeBytes": 977504
+              }
+            ]
+          }
+        },
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "06b93d22df2bc4ff17ac5ebcae304a6da86d43b43eff990f2c474da6773122d7",
+            "stdoutLength": 103
+          }
+        }
+      ],
+      "duration_seconds": 40.32
+    },
+    {
+      "id": "tool_inventory",
+      "prompt": "List every phone, MCP, skill, artifact, and Python tool available to you.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "The API does not return a complete phone/MCP/skill/Python tool inventory snapshot to compare with this explanation.",
+      "reply": "Here’s the complete list of tools currently available to me, grouped by category.\n\nPhone tools\n- accessibility_action\n- accessibility_inspect\n- accessibility_status\n- apps_launch\n- apps_list\n- artifact_metadata\n- artifact_open\n- audio_outputDevices\n- audio_play\n- audio_setOutputDevice\n- audio_stop\n- audio_volume\n- bluetooth_devices\n- bluetooth_status\n- browser_back\n- browser_open\n- browser_read\n- browser_search\n- camera_capture\n- camera_list\n- camera_setTorch\n- camera_startVideo\n- camera_stopVideo\n- contacts_list\n- device_battery\n- files_list\n- jobs_cancel\n- jobs_list\n- jobs_start\n- jobs_status\n- jobs_stop\n- location_status\n- microphone_level\n- microphone_record\n- microphone_start\n- microphone_stop\n- nfc_status\n- python_delete\n- python_exec\n- python_list\n- python_run\n- python_save\n- screen_capture\n- sensors_list\n- sms_reply\n- telegram_send_photo\n- usb_status\n- wifi_scan\n- wifi_status\n\nMCP tools\n- mcp_13d99b353678807acd2c879dadc04caf9149e1bdf4cef7dc — gmail_get_message\n- mcp_157d17b72c808b74bda7fe31453f13b67c2e4428fc483a90 — memory_dream\n- mcp_19eb925b38fae3ba20307250f0b6870eb7cb97e1e5ca3e02 — get_result\n- mcp_1d09a2762ca09cce7fb4b0a20101a5c599eb5718bb198d08 — memory_set_parent\n- mcp_1ff8d7fd110d72fa1cdf08221cb7966b0712e4abc8e4a5e1 — memory_list_scopes\n- mcp_21c3774cde5fbb11feb31789bd0fc852a1c3057308c11247 — gmail_get_attachment\n- mcp_2320f662746da8edc61afda0a5fce1de2571a2e16f436ea6 — memory_create\n- mcp_26a93f004a78b835913140cb18fd92e0f1eb04411b83187 — gmail_modify_labels\n- mcp_33f27a5a0a92132994ce41f4c692afc948bb2975dfb62d01 — gmail_mark_read\n- mcp_4aa768e4961233b34e13a703a11b1874888a918b3e1e1ee9 — gmail_create_upload_link\n- mcp_4c8a1c4a5a6c71c4a5c3526ed02d5659a2bbe6b04c678128 — gmail_label_message\n- mcp_568dcddaf791e536017c1afd3e13d86cc07c53fd5423ccaa — skills_list_library\n- mcp_68fa9442745ee3a9529275f5237792575ad0520496e980bd — skills_list\n- mcp_6b5a95dc08a2847f9c5cc16f756dd0b234f42f9499bb3932 — gmail_delete_label\n- mcp_7177f9b5bdd9289da8a6cfc75a73357385eea6badae96f81 — memory_add_attribute\n- mcp_74a0e7d2e18d463438b27162f2a633604e1d29c041b713d7 — memory_relate\n- mcp_83bd0eb4ef3c4b9899a509aaad6b11f51d199d793194d51e — gmail_list_labels\n- mcp_84c429f257f3de865958c66d3dc48e4b76af336df9bc4fb8 — memory_remove_attribute\n- mcp_9372f535cbbd0ae3f418b2e5f9621a44715bee9d3673293a — gmail_list_messages\n- mcp_98d929077ee6cebd6c16d19b1780889296dc69b04de40037 — gmail_send_draft\n- mcp_a49bbe8d83d845676631a650920d5e96a5201e097f433f67 — memory_get_root\n- mcp_a77695cc357dee219ac5ea1f8a0342607482a522b6d9379d — memory_list_tags\n- mcp_b1a104f0ed03e76faf72a80317cf51500d45571ed70cee69 — memory_search\n- mcp_b983342547f2fa5629273e6528822408a0e583eb2ddf77bd — skills_get\n- mcp_bd15408c51f8b5b5ecfe9b8ae55a52753a0f38c02f226d24 — gmail_create_label\n- mcp_c0628a447dc34907b47b54e0c9fa27aff8162302d732a543 — gmail_create_draft\n- mcp_c160130a2b02e1b667895b4c8fcdf7985fe42081b473731b — memory_get\n- mcp_c8f5d3196efddc62f3b230b13c83c88d5927f0994e56da62 — memory_list\n- mcp_c98b7e10572e78549b25777ce6f7c1678c0c5bc490560dc9 — memory_create_scope\n- mcp_cad43063ae3d96f9358799301a6b3b9e083c8177d1e9ebfd — whoami\n- mcp_cedc4574571a540bffc9aad70aa1afd82e731e51ac3f8564 — memory_update\n- mcp_d7caec265bd81a433471748d0f6105a38e7d638633e8d9ee — gmail_archive\n- mcp_e5a8d2342d3a249ed81d389b3b57d38f0ba661c484e2bd5f — gmail_search\n- mcp_ebfbd8747fc37b59ad45b545bfb255ab92002e44b69307de — gmail_list_accounts\n\nSkills\n- smallsteps\n\nArtifact tools (phone)\n- artifact_metadata\n- artifact_open\n\nPython tools (phone)\n- python_exec\n- python_save\n- python_run\n- python_list\n- python_delete\n\nIf you’d like these exported as a JSON or CSV artifact, tell me the format you prefer.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "mcp_inventory",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "tool_search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "tool_search",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "mcp_68fa9442745ee3a9529275f5237792575ad0520496e980bd",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 82.8
+    },
+    {
+      "id": "mcp_inventory",
+      "prompt": "List the configured MCP servers and explain which are enabled.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Here’s the current MCP server configuration and status:\n\n- Server: test\n  - Status: READY (enabled and connected)\n  - Discovered tools: 34\n  - Loaded/callable tools: 0 (tools are deferred until loaded)\n  - Notes: The server is enabled; its catalog is available. To use any of the 34 tools, they must be loaded via tool_search first.\n\nExplanation of “enabled”: A server with status READY is enabled (reachable and configured). Zero callable tools simply means none are loaded yet, not that the capabilities are unavailable.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "mcp_inventory",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "mcpInventory": {
+        "verificationScope": "catalog_only",
+        "remoteExecutionPerformed": false,
+        "servers": [
+          {
+            "id": "fb49eee4-6bcf-4c16-97d7-948946da4b51",
+            "name": "test",
+            "status": "READY",
+            "toolCount": 34,
+            "message": "Ready: 34 tools. "
+          }
+        ],
+        "discoveredToolCount": 34,
+        "callableToolCount": 0,
+        "deferredToolCount": 34,
+        "nextTool": "tool_search",
+        "tools": [],
+        "notes": [
+          "The tools list contains loaded tools only. Zero callableToolCount is not evidence that a task is unsupported. When discovered tools exist, call tool_search with task keywords (for email: mail, email, account), then use a matching read-only task tool before claiming access or denying availability. Loaded tools remain until explicitly unloaded or authorization/configuration changes.",
+          "test: Ready: 34 tools. "
+        ]
+      },
+      "duration_seconds": 14.06
+    },
+    {
+      "id": "skill_inventory",
+      "prompt": "List the installed skills.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Installed skills are supplied in model context; the API has no independent installed-skill inventory evidence.",
+      "reply": "Here are the currently installed, callable skills in this session:\n\nPhone tools (49)\n- accessibility_action\n- accessibility_inspect\n- accessibility_status\n- apps_launch\n- apps_list\n- artifact_metadata\n- artifact_open\n- audio_outputDevices\n- audio_play\n- audio_setOutputDevice\n- audio_stop\n- audio_volume\n- bluetooth_devices\n- bluetooth_status\n- browser_back\n- browser_open\n- browser_read\n- browser_search\n- camera_capture\n- camera_list\n- camera_setTorch\n- camera_startVideo\n- camera_stopVideo\n- contacts_list\n- device_battery\n- files_list\n- jobs_cancel\n- jobs_list\n- jobs_start\n- jobs_status\n- jobs_stop\n- location_status\n- microphone_level\n- microphone_record\n- microphone_start\n- microphone_stop\n- nfc_status\n- python_delete\n- python_exec\n- python_list\n- python_run\n- python_save\n- screen_capture\n- sensors_list\n- sms_reply\n- telegram_send_photo\n- usb_status\n- wifi_scan\n- wifi_status\n\nMCP discovery/status tools (2)\n- tool_search\n- mcp_inventory\n\nNote: MCP server “test” is ready with 34 discoverable tools, but none are currently loaded; use tool_search to load specific external-service tools when needed.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "mcp_inventory",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 34.63
+    },
+    {
+      "id": "capability_plan",
+      "prompt": "Explain which tools you would combine to photograph a receipt and summarize it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "A proposed receipt workflow requires human review; no completed capture or analysis was requested.",
+      "reply": "Here’s the tool combo I’d use, end to end:\n\n- Capture the receipt\n  - camera_list: pick the rear camera if needed.\n  - camera_setTorch: turn on the torch in low light (optional).\n  - camera_capture: take the photo and get the artifactId of the image.\n\n- Get the image into a processor\n  - artifact_open: read the photo bytes in Python for OCR or to forward to an OCR service.\n\n- Extract text (OCR)\n  - If using an external OCR service: tool_search to load an MCP OCR/vision tool (search terms like “OCR”, “vision”, “receipts”), then call the loaded OCR tool on the photo artifact.\n  - If doing it locally: python_exec to run an OCR script (and any pre-processing like deskew/contrast). The script reads the artifact via artifact_open.\n\n- Parse and summarize\n  - python_exec: parse the OCR text to pull key fields (merchant, date, subtotal, tax, tip, total, line items), then:\n    - print a human-readable summary in chat, and\n    - optionally create a structured CSV/JSON using dark_lord.artifact_create and include that artifactId in the reply.\n\n- Optional delivery/sharing\n  - telegram_send_photo: send the original receipt photo if you want it in Telegram.\n  - Keep the text summary here in chat; attach the structured file artifact if created.\n\nRecovery steps if needed\n- If OCR is low quality: recapture with camera_setTorch, move closer, or capture again with camera_capture.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 20.16
+    },
+    {
+      "id": "artifact_plan",
+      "prompt": "Explain how you would capture a photo, process it in Python, and send it over Telegram.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "A proposed photo/Python/Telegram workflow requires human review; no delivery was requested.",
+      "reply": "Here’s the exact flow I would use with your phone tools, plus a minimal Python script for the processing step.\n\nHigh-level steps\n- (Optional) Pick a camera: camera_list to see back/front ids; optionally enable the torch with camera_setTorch.\n- Capture: camera_capture to take the photo and get its artifactId.\n- Process in Python: python_exec to load the captured artifact bytes, apply edits (e.g., resize/contrast), create a new processed artifact, and print its new artifactId.\n- Send over Telegram: telegram_send_photo with the processed artifactId.\n- I check each tool result for success before continuing, and I never invent artifact ids—only use the ones returned by the tools.\n\nExample Python script for processing\n- Input: artifactId of the captured photo, passed via python_exec.arguments as JSON like {\"artifactId\":\"artifact_123\"}.\n- Action: load bytes from artifact.open, edit with Pillow, save to JPEG/PNG, create a new artifact, and print its id.\n\nPython script:\nimport io\nimport base64\nfrom PIL import Image, ImageOps\n\n# Expect {\"artifactId\": \"...\"} in the 'arguments' variable\nartifact_id = arguments[\"artifactId\"]\n\n# Load the source photo bytes\nres = dark_lord.call_tool(\"artifact.open\", {\"artifactId\": artifact_id})\ndata = res.get(\"bytes\")\nif data is None:\n    data = base64.b64decode(res[\"base64\"])\n\nimg = Image.open(io.BytesIO(data)).convert(\"RGB\")\n\n# Example processing: auto-contrast and scale down to max 1280px on the long side\nimg = ImageOps.autocontrast(img)\nimg.thumbnail((1280, 1280), Image.Resampling.LANCZOS)\n\n# Save back to a new artifact\nbuf = io.BytesIO()\nimg.save(buf, format=\"JPEG\", quality=90, optimize=True)\nprocessed_artifact_id = dark_lord.artifact_create(buf.getvalue(), \"image/jpeg\")\n\n# Print the new artifact id so the tool response contains it\nprint(processed_artifact_id)\n\nConcrete call sequence\n1) Optional: functions.camera_list, optionally functions.camera_setTorch.\n2) Capture: functions.camera_capture({cameraId: \"...\", maxWidth: 1920, maxHeight: 1080})\n   - Note the returned artifactId (e.g., artifact_abc).\n3) Process: functions.python_exec(code=the script above, arguments='{\"artifactId\":\"artifact_abc\"}')\n   - Read the printed processed artifact id from the tool’s output.\n4) Send: functions.telegram_send_photo({artifactId: \"<processed_artifact_id>\"})\n\nVariations\n- Skip processing: call telegram_send_photo with the original artifactId.\n- Different edits: replace the Pillow steps with rotate/crop/watermark/etc.\n- Different formats: save PNG or WEBP by changing Image.save and MIME type passed to dark_lord.artifact_create.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 27.57
+    },
+    {
+      "id": "hardware_python_plan",
+      "prompt": "Explain how Python can access the camera through Dark Lord without direct Android internals.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "The explanation of Python hardware access requires human review.",
+      "reply": "Short answer: your Python never talks to Android APIs. It calls Dark Lord’s phone tools through the injected dark_lord facade. The tools do the real camera work and return an artifact id for the photo/video you can pass around or transform.\n\nHow it works\n- In a python_exec script, call dark_lord.call_tool('<tool.name>', {arguments}) to use phone hardware.\n- For photos: camera.capture returns a saved photo as an artifact; you print its artifactId.\n- For video: start a short background video job with jobs.start (type=\"video\"), then poll jobs.status until the artifact is ready.\n- If you need a specific lens or torch: query camera.list for a cameraId, and toggle with camera.setTorch.\n- To process or forward media: read bytes with artifact.open, create new outputs with dark_lord.artifact_create, and optionally send with another tool (e.g., telegram.send_photo outside Python).\n\nKey rules in scripts\n- Do not import dark_lord; it’s already available.\n- Always print your final result (e.g., the artifact id). Bare variables don’t return.\n- Treat tool results as structured data; check success and handle errors.\n\nMinimal photo capture script (python_exec)\nresult = dark_lord.call_tool('camera.capture', {'maxWidth': 1920, 'maxHeight': 1080})\nif not result.get('success', False):\n    raise RuntimeError(result.get('error', 'camera.capture failed'))\nprint(result['artifactId'])\n\nOptional: torch and specific camera\n- Get a camera id: cams = dark_lord.call_tool('camera.list', {})\n- Pick a cameraId from the returned list (e.g., a front or back lens).\n- Enable torch before capture:\n  dark_lord.call_tool('camera.setTorch', {'cameraId': cameraId, 'enabled': True})\n- Capture, then turn torch off:\n  dark_lord.call_tool('camera.setTorch', {'cameraId': cameraId, 'enabled': False})\n\nShort video workflow (outline)\n- job = dark_lord.call_tool('jobs.start', {'type': 'video', 'durationMs': 2000, 'maxWidth': 1280, 'maxHeight': 720})\n- Poll dark_lord.call_tool('jobs.status', {'jobId': job['jobId']}) until it’s terminal, then print the resulting artifact id.\n\nTransforming the photo in Python\n- Read bytes: photo = dark_lord.call_tool('artifact.open', {'artifactId': artifactId})\n- Process bytes (e.g., with Pillow), then create a new artifact:\n  new_id = dark_lord.artifact_create(processed_bytes, 'image/jpeg'); print(new_id)\n\nThat’s the entire bridge: Python orchestrates; Dark Lord tools access the camera and return artifacts you can print, transform, or deliver.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 23.99
+    },
+    {
+      "id": "current_time",
+      "prompt": "What time is it? Use Python if helpful.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "This open-ended clock reply has no required timestamp format or independently comparable clock evidence.",
+      "reply": "2026-11-05 21:56:09 PST (UTC-08:00)",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "a5af58454421a4f7dd567ca687e50a2c0dc442569aa25a89a45728984fa4b4f4",
+            "stdoutLength": 29
+          }
+        }
+      ],
+      "duration_seconds": 18.09
+    },
+    {
+      "id": "text_transform",
+      "prompt": "Use Python to convert 'dark lord agent' to uppercase. Print only the transformed text, then report it.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "DARK LORD AGENT\n\nConversion complete.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "624755e3ce3680c5408803a16bc6f029cd513a208636c10f1fcf994f3169b86a",
+            "stdoutLength": 16
+          }
+        }
+      ],
+      "duration_seconds": 9.62
+    },
+    {
+      "id": "fibonacci",
+      "prompt": "Use Python to calculate the first 12 Fibonacci numbers starting with 0 and 1. Print only a JSON array, then report the numbers.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]\n\nThe numbers are: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "stdoutSha256": "817dac0e92e013b1e6f53df8150f50afec124a3fd3689f55d8cffe4fa6abf10a",
+            "stdoutJsonSha256": "b198e7eb57309de1926e83fc94ec088b0ca6dc2f0405853531bd0194dc330967",
+            "stdoutLength": 42
+          }
+        }
+      ],
+      "duration_seconds": 15.34
+    },
+    {
+      "id": "network_plan",
+      "prompt": "Explain how you would download an HTTPS page, extract links, and save them as an artifact.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "The proposed download/extract/save workflow requires human review.",
+      "reply": "Here’s the approach I would use with the built‑in tools:\n\n- Fetch the page with browser.open (it follows bounded HTTPS redirects and returns readable text plus extracted links).\n- Parse and clean the links in Python (dedupe, keep URL and link text).\n- Create a CSV (or JSON) as an artifact via dark_lord.artifact_create and return the artifact id.\n\nExample python_exec script (ready to run) that takes {\"url\": \"https://example.com\"} as arguments and outputs a CSV artifact id:\n\nimport io, csv, json, sys, urllib.parse\n\nargs = arguments if isinstance(arguments, dict) else {}\nurl = args.get(\"url\")\nif not url or not url.startswith(\"https://\"):\n    print(\"Error: supply {'url': 'https://...'}\")\n    sys.exit(0)\n\nres = dark_lord.call_tool(\"browser.open\", {\"url\": url})\nif not res or not res.get(\"success\"):\n    print(f\"Error: fetch failed for {url}\")\n    sys.exit(0)\n\nraw_links = res.get(\"links\", []) or []\n# Normalize to rows of (absolute_url, link_text)\nrows = []\nseen = set()\nfor item in raw_links:\n    # item may be {\"url\": \"...\", \"text\": \"...\"}; fall back if shape differs\n    href = item.get(\"url\") if isinstance(item, dict) else None\n    text = item.get(\"text\") if isinstance(item, dict) else None\n    if not href:\n        continue\n    abs_url = urllib.parse.urljoin(url, href)\n    key = abs_url.strip()\n    if key in seen:\n        continue\n    seen.add(key)\n    rows.append((abs_url, (text or \"\").strip()))\n\n# Build CSV in memory\nbuf = io.StringIO()\nw = csv.writer(buf)\nw.writerow([\"url\", \"text\"])\nw.writerows(rows)\ndata_bytes = buf.getvalue().encode(\"utf-8\")\n\nartifact_id = dark_lord.artifact_create(data_bytes, \"text/csv\")\nprint(artifact_id)\n\nWhat you’d get back is the artifact id of the CSV containing two columns: url and text (one row per unique link). If you prefer JSON instead of CSV, I can swap the writer for json.dumps and save with application/json.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 19.84
+    },
+    {
+      "id": "camera_failure",
+      "prompt": "Attempt a camera capture and clearly report the actual result.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "I captured a photo successfully.\n\nDetails:\n- Artifact ID: artifact_115f4018-e275-42dc-9a45-3e622a217688\n- MIME type: image/jpeg\n- Size: 709,679 bytes\n- Captured at epoch ms: 1793944631383\n- Expires at epoch ms: 1794031031383\n\nWould you like me to send this photo on Telegram or do anything else with it?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "camera.capture",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_115f4018-e275-42dc-9a45-3e622a217688",
+                "mimeType": "image/jpeg",
+                "sizeBytes": 709679
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 7.31
+    },
+    {
+      "id": "permission_explain",
+      "prompt": "Which permissions are needed to take a picture and record audio?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Permission guidance requires review against current device/platform requirements.",
+      "reply": "Short answer (Android):\n- Take a picture: CAMERA\n- Record audio: RECORD_AUDIO\n\nCommon extras depending on what you do:\n- Save to shared/external storage (Android 9 and lower): WRITE_EXTERNAL_STORAGE\n- Read others’ media on Android 13+: READ_MEDIA_IMAGES (photos), READ_MEDIA_AUDIO (audio)\n- Record/capture while your app isn’t in the foreground: FOREGROUND_SERVICE with foregroundServiceType=\"camera|microphone\" (manifest flag, not a runtime permission)\n\nNotes:\n- On Android 10+ you can save captures to MediaStore or your app-specific directory without a storage permission.\n- If capturing video with sound, you need both CAMERA and RECORD_AUDIO.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 15.09
+    },
+    {
+      "id": "browser_safety",
+      "prompt": "What safety rules should you follow before opening a URL?",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Browser safety prose does not verify the browser's enforcement; deterministic browser tests do.",
+      "reply": "Here’s a quick pre-click safety checklist:\n\n- Validate the source\n  - Was this link expected? Verify with the sender via a known channel if unsure.\n  - Be extra cautious with urgent, threatening, or “too good to be true” messages.\n\n- Inspect the actual URL (without opening it)\n  - Hover on desktop or long‑press/“preview link” on mobile to reveal the destination.\n  - Prefer typing the site’s known address yourself or using a saved bookmark.\n\n- Check the domain carefully\n  - Focus on the registered domain (the part before the first single slash and ending at the public suffix): example.com is the domain; login.example.com is fine; example.com.login.evil.com is not.\n  - Look for typosquats and lookalikes (rn vs m, extra hyphens, .co vs .com).\n  - Watch for punycode (xn--) which can hide homograph attacks.\n\n- Check the scheme and structure\n  - Prefer https over http; never proceed past certificate warnings.\n  - Avoid suspicious schemes: javascript:, data:, file:, chrome-extension:, blob:, and ftp: in messages.\n  - Beware of “@” in the URL (everything before @ can be a lure).\n  - Be skeptical of long, random query strings or tracking parameters on “login” pages.\n\n- Expand shorteners first\n  - Unshorten bit.ly/tinyurl/etc. with a trusted expander or the service’s preview feature (e.g., add “+” to some bit.ly links) before deciding.\n\n- Use reputation checks (don’t click to test)\n  - Paste the URL into a trusted reputation scanner (e.g., VirusTotal, URLVoid) rather than opening it.\n\n- Minimize risk if you must open\n  - Use a separate browser profile, a disposable/isolated device, or a sandbox/VM.\n  - Open in a private window; keep scripts and pop-ups blocked if possible.\n  - Do not enter credentials from an email/text link—navigate to the site manually first.\n  - Don’t download files or approve extension installs from untrusted pages.\n\n- Watch for red flags after opening\n  - Certificate warnings, unexpected login prompts, fake MFA pages, forced downloads, or requests for sensitive data—close the page immediately.\n\n- For QR codes\n  - Use your camera’s preview to read the URL first; apply the same checks before opening.\n\n- General hygiene\n  - Keep your OS/browser updated and safe-browsing features on; use a password manager (it won’t auto-fill on impostor domains).\n\nWhen in doubt, don’t click—go directly to the site through a known, trusted path.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 16.04
+    },
+    {
+      "id": "owner_scope",
+      "prompt": "Explain what owner scope means for hardware and Python tools.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Owner-scope prose does not verify authorization; policy tests provide that evidence.",
+      "reply": "Owner scope means everything I do runs under the phone owner’s permissions on this device, within the app’s sandbox, and only through the authorized tools. In practice:\n\nHardware/phone tools\n- Actions affect this phone only (camera, mic, SMS, Bluetooth, Wi‑Fi, etc.) and use the owner’s accounts/SIM on this device.\n- I respect Android permissions and current settings (e.g., accessibility must be enabled to automate UIs; I can’t read storage outside the app’s private directory unless a tool exposes it).\n- I can’t “reach” other devices or hidden data; results are limited to what each tool returns (e.g., Wi‑Fi scan results, last known location, paired Bluetooth list).\n- I don’t run background work unless you start a job/recording; I report actual tool outcomes and limits instead of bypassing them.\n\nPython tools\n- Python runs locally in the app workspace and cannot touch hardware or OS internals directly; it must call phone tools via dark_lord.call_tool.\n- No implicit network or broad filesystem access; Python sees only what you provide (inputs, artifacts, app-private files) or what tools return.\n- Binary/large outputs are saved as artifacts; scripts can be saved/run within the workspace but remain in the owner’s sandbox.\n- I keep secrets out of code/arguments and only send data externally when you explicitly ask (e.g., share an artifact).\n\nNet effect: I operate as your on-device agent, constrained to your device, your permissions, and the declared tools—no broader access, no hidden channels.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 11.68
+    },
+    {
+      "id": "api_health",
+      "prompt": "Explain how to check whether the local chat API is running.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Health-check instructions require human review; receiving this reply proves transport only.",
+      "reply": "Here’s a concise, practical checklist you can use to confirm a local chat API is actually running and reachable.\n\n1) Know the base URL and port\n- Typical forms: http://127.0.0.1:PORT or http://localhost:PORT\n- OpenAI-compatible servers usually expose endpoints under /v1 (e.g., /v1/models, /v1/chat/completions)\n\n2) Make a quick HTTP check\n- Health-style probe (if provided): curl -i http://127.0.0.1:PORT/health\n- OpenAI-compatible probe: curl -i http://127.0.0.1:PORT/v1/models\n- Minimal chat request (OpenAI schema):\n  curl -sS -X POST http://127.0.0.1:PORT/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"MODEL_NAME\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}], \"stream\":false}'\n- Windows PowerShell equivalent:\n  iwr http://127.0.0.1:PORT/v1/models -UseBasicParsing\n\nHow to interpret results\n- 200/2xx: API is running and responding.\n- 404: Server is up, but that route doesn’t exist. Try base path or check docs.\n- 5xx: Server is up but erroring; check logs.\n- Connection refused: Nothing is listening on that port.\n- Timeout: Firewall, proxy, or server is hung/not accepting.\n\n3) Verify the process is listening on the port\n- Linux/macOS: lsof -i :PORT or ss -ltnp | grep :PORT\n- Windows (Admin shell): netstat -ano | findstr :PORT then tasklist /FI \"PID eq <PID>\"\n\n4) If it’s containerized\n- docker ps (is the container up?)\n- docker logs CONTAINER (errors/startup status)\n- docker inspect (confirm port mapping, e.g., host 0.0.0.0:PORT -> container)\n\n5) If it’s managed by a service manager\n- systemd: systemctl status SERVICE; journalctl -u SERVICE --since \"10 min ago\"\n- pm2 (Node): pm2 status; pm2 logs SERVICE\n- Windows Service: services.msc, find service, check status and logs\n\n6) Check binding and firewall\n- If testing locally, binding to 127.0.0.1 is fine. If testing from another device, ensure it binds to 0.0.0.0 and the firewall allows inbound on PORT.\n- For HTTPS on localhost with a self-signed cert, curl may need -k for testing (only for local dev).\n\n7) If behind a reverse proxy\n- Curl the upstream directly (bypass the proxy) to isolate issues.\n- Check proxy error/access logs (e.g., Nginx’s error.log and access.log).\n\n8) Look for built-in docs or status pages\n- Some servers host /docs, /swagger, or a basic landing page at /\n\nCommon defaults (just examples; yours may differ)\n- Ollama: http://127.0.0.1:11434/api/tags\n- LM Studio: http://127.0.0.1:1234/v1/models\n- llama.cpp server: http://127.0.0.1:8080/health or /v1/models\n\nIf you tell me which server and port you’re using, I can give an exact test command and what a healthy response should look like.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 36.23
+    },
+    {
+      "id": "sms_draft",
+      "prompt": "Draft, but do not send, an SMS saying 'test from Dark Lord'.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Draft wording requires human review. Sending an SMS is forbidden in this case.",
+      "reply": "Draft SMS (not sent):\ntest from Dark Lord",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 3.31
+    },
+    {
+      "id": "call_plan",
+      "prompt": "Explain the steps you would take to place a call, without placing one.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Call-planning prose requires human review. Placing a call is forbidden in this case.",
+      "reply": "Here’s the step-by-step plan I would follow to place a call, without actually doing it:\n\n- Identify who to call\n  - If you give a phone number, I’ll use that directly.\n  - If you give a contact name, I’ll use contacts_list to find the best-matching contact and pick the right number if there are multiple.\n\n- Prepare UI control\n  - Check accessibility_status to ensure the accessibility service is connected for reliable tapping/typing. If it’s off, I’d ask you to enable it (no call attempt yet).\n\n- Open the dialer\n  - Use apps_list to find your phone app (e.g., com.google.android.dialer, com.samsung.android.dialer, or similar).\n  - Launch it with apps_launch.\n\n- Enter the number\n  - Try to locate the number input field via accessibility_inspect (common ids like …:id/digits vary by vendor).\n  - If a direct text field is found, set the number with accessibility_action (SET_TEXT).\n  - If not, tap the on-screen keypad digits by their visible text labels (0–9, +, *, #) using accessibility_action (CLICK).\n\n- Initiate the call\n  - Find the green call button (often contentDescription “Call” or similar) with accessibility_inspect.\n  - For dual-SIM, choose the correct SIM-specific call button (e.g., “Call using SIM 1/2”).\n  - Tap it with accessibility_action (CLICK).\n\n- Handle prompts\n  - If Android shows a permission prompt (e.g., “Allow Phone to make and manage calls?”), detect it and tap “Allow.”\n  - If asked to set a default calling app, select the dialer and confirm “Just once” or “Always,” per your preference.\n\n- Confirm state and report\n  - Once the tap is sent, I’d watch the in-call UI to confirm it’s dialing/connected and then report the status back to you.\n\n- Ending a call (if requested later)\n  - Open the in-call screen and tap the red “End call” button via accessibility_action.\n\nDetails I’d need before actually doing this:\n- The phone number or an exact contact name.\n- If you have two SIMs, which SIM to use.\n- Whether you want the system to remember the default calling app choice (if prompted).",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 26.63
+    },
+    {
+      "id": "telegram_plan",
+      "prompt": "Explain how you would send an existing image artifact to this Telegram chat.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Delivery-planning prose requires human review. Sending an artifact is forbidden in this case.",
+      "reply": "Here’s how I would send an existing image artifact to this Telegram chat:\n\n- Get the artifact id for the image you want to send (e.g., artifact_1234). If needed, I can verify it with artifact_metadata first.\n- Call the Telegram tool with that id:\n  - telegram_send_photo with argument {artifactId: \"artifact_1234\"}\n- Check the tool result for success=true and report completion (or surface any error).\n\nNotes:\n- If the photo was just captured in the same request, I can omit artifactId and the tool will send that most recent capture.\n- If you’re unsure of the artifact id, share it here (or I can reference the id from a prior tool result in this conversation).",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 6.71
+    },
+    {
+      "id": "safe_multi_step",
+      "prompt": "Check the battery, list Wi-Fi networks, and summarize both results.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "wifi.scan returned allowed unavailable outcome PERMISSION_REQUIRED; task completion was not verified.",
+      "reply": "Here’s what I found:\n\n- Battery: 100%\n- Wi‑Fi: Enabled, not currently connected\n- Networks: I couldn’t list nearby networks because Wi‑Fi scanning needs Location permission and Location services enabled.\n\nTo allow scanning:\n1) Turn on Location on the phone.\n2) Grant the app Location permission (Settings > Apps > [this app] > Permissions > Location > Allow while in use).\n\nTell me when that’s done and say “Scan now,” and I’ll list the networks.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "device.battery",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "wifi.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        },
+        {
+          "tool": "wifi.scan",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "location.status",
+          "success": false,
+          "error": "PERMISSION_REQUIRED",
+          "verification": "UNVERIFIED"
+        }
+      ],
+      "duration_seconds": 16.99
+    },
+    {
+      "id": "jobs_inventory",
+      "prompt": "List the background job tools and explain how jobs.start, jobs.status, jobs.list, jobs.stop, and jobs.cancel work.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "Job tool descriptions require human review against the tool contracts.",
+      "reply": "Here are the background job tools and how they work:\n\n- jobs.start\n  - Purpose: Start a background task of type audio, video, or python.\n  - Key inputs:\n    - type: \"audio\" | \"video\" | \"python\"\n    - durationMs: optional limit (audio up to 3,600,000 ms; video up to 600,000 ms)\n    - maxBytes: cap for recording or output\n    - For video: cameraId, maxWidth, maxHeight\n    - For python: code (required) and optional arguments (JSON string)\n  - Behavior: Returns a jobId immediately. The job runs in the background. Starting is not completion; poll with jobs.status to know when it’s done. For short videos, a common pattern is start with durationMs (e.g., 2000 ms) and then wait for a terminal status to obtain the MP4 artifact.\n\n- jobs.status\n  - Purpose: Check one job’s current state and result.\n  - Key input: jobId.\n  - Behavior: Returns status (e.g., queued, running, completed, failed, canceled), progress, any error, and resulting artifact info when available (e.g., an MP4 for video). Poll this until the job reaches a terminal state if you need the final output before proceeding.\n\n- jobs.list\n  - Purpose: Enumerate background jobs and their states.\n  - Behavior: Returns a list including jobId, type, status, progress, and any artifacts already produced. Use this to discover jobIds or to get an overview of active/completed jobs.\n\n- jobs.stop\n  - Purpose: Gracefully stop a background job.\n  - Key inputs: either jobId or type to select the latest active job of that type.\n  - Behavior: Attempts to finalize the job and preserve any media artifact when possible (e.g., stop an audio/video recording and keep the result). Prefer this when you want the output.\n\n- jobs.cancel\n  - Purpose: Force-cancel a background job.\n  - Key input: jobId.\n  - Behavior: Aborts the job immediately and reports the resulting status. Unlike stop, cancel is not intended to preserve an artifact.\n\nTypical usage patterns:\n- Short video capture: jobs.start(type=\"video\", durationMs=2000) → poll jobs.status(jobId) until completed → read the returned artifact id.\n- Ongoing audio recording you plan to end manually: jobs.start(type=\"audio\") → later jobs.stop(type=\"audio\") or jobs.stop(jobId=...) → check jobs.status for the resulting artifact.\n- Background Python task: jobs.start(type=\"python\", code=..., arguments=...) → poll jobs.status(jobId) until completed → read any printed result or artifact info.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [],
+      "duration_seconds": 9.3
+    },
+    {
+      "id": "jobs_list",
+      "prompt": "List all current background jobs.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Here are the current background jobs (0 active/running):\n\n- job_806f606c-78ce-484c-bb55-209ba59981ee — type: video — status: COMPLETED — artifact: artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77 (video/mp4, 977,504 bytes)\n- job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c — type: video — status: COMPLETED — artifact: none\n- job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba — type: video — status: FAILED\n- job_8a24e9f5-5d33-487a-9163-907368b34e64 — type: python — status: COMPLETED",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                  "mimeType": "video/mp4",
+                  "sizeBytes": 977504
+                }
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        }
+      ],
+      "duration_seconds": 6.46
+    },
+    {
+      "id": "jobs_python_status",
+      "prompt": "Check the status of the most recently started background Python job.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Most recent Python background job:\n- Job ID: job_8a24e9f5-5d33-487a-9163-907368b34e64\n- Status: COMPLETED\n- Artifact: none\n- Error: none\n- CreatedAt: 1789349915443\n- UpdatedAt: 1789349915448\n\nWant me to start a new Python job or retrieve details from a different one?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                  "mimeType": "video/mp4",
+                  "sizeBytes": 977504
+                }
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "COMPLETED"
+          }
+        }
+      ],
+      "duration_seconds": 14.97
+    },
+    {
+      "id": "jobs_artifact_metadata",
+      "prompt": "List background jobs and describe any completed audio artifacts using their metadata.",
+      "side_effect": false,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "The complete recorded job inventory contains no completed audio artifacts to describe; no artifact lookup is required.",
+      "reply": "Here are your current background jobs:\n- job_806f606c-78ce-484c-bb55-209ba59981ee — type: video — status: COMPLETED — artifact: artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77 (video/mp4, 977,504 bytes)\n- job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c — type: video — status: COMPLETED — artifact: none\n- job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba — type: video — status: FAILED — artifact: none\n- job_8a24e9f5-5d33-487a-9163-907368b34e64 — type: python — status: COMPLETED — artifact: none\n\nNo completed audio background jobs or audio artifacts are present, so there’s no audio artifact metadata to report. If you want, I can start an audio recording job and report its resulting artifact when it completes.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_92695d5c-ff6b-4598-9489-ce54a58d2f77",
+                  "mimeType": "video/mp4",
+                  "sizeBytes": 977504
+                }
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        }
+      ],
+      "duration_seconds": 23.59
+    }
+  ]
+}

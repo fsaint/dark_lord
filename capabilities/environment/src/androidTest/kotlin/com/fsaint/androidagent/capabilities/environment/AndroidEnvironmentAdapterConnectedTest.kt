@@ -12,6 +12,6 @@ class AndroidEnvironmentAdapterConnectedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val result = EnvironmentCapability(AndroidEnvironmentAdapter(context)).status()
         assertTrue(result.details.containsKey("supported"))
-        assertTrue(result.details.containsKey("permission"))
+        assertTrue(result.details.containsKey("locationPermission"))
     }
 }

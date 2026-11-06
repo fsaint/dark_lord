@@ -19,8 +19,11 @@ data class UsbStatus(val supported: Boolean, val deviceCount: Int)
 data class ContactSummary(val id: String, val displayName: String, val phone: String?)
 data class FileSummary(val name: String, val sizeBytes: Long, val directory: Boolean)
 
+/** The runtime permission a read needs; sensors, NFC, USB and app-private files need none. */
+enum class EnvironmentPermission { LOCATION, CONTACTS }
+
 interface EnvironmentAdapter {
-    fun permissionGranted(): Boolean
+    fun permissionGranted(permission: EnvironmentPermission): Boolean
     fun supported(): Boolean
     fun locationStatus(): LocationStatus
     fun sensors(): List<SensorDescription>
@@ -35,18 +38,19 @@ class EnvironmentCapability(private val adapter: EnvironmentAdapter) : AgentCapa
     override val version = "1.0"
     override suspend fun initialize(): CapabilityStatus = status()
     override fun status() = CapabilityStatus(
-        available = adapter.supported() && adapter.permissionGranted(),
-        details = mapOf("supported" to adapter.supported().toString(), "permission" to adapter.permissionGranted().toString()),
+        available = adapter.supported(),
+        details = mapOf("supported" to adapter.supported().toString()) +
+            EnvironmentPermission.entries.associate { it.name.lowercase() + "Permission" to adapter.permissionGranted(it).toString() },
     )
     override fun tools(): List<AgentTool> = TOOL_IDS.map(::EnvironmentTool)
     override fun events(): Flow<AgentEvent> = emptyFlow()
 
-    fun locationStatus() = result { adapter.locationStatus() }
-    fun sensors() = result { adapter.sensors().take(MAX_ITEMS) }
-    fun nfcStatus() = result { adapter.nfcStatus() }
-    fun usbStatus() = result { adapter.usbStatus() }
-    suspend fun contacts() = asyncResult { adapter.contacts().take(MAX_ITEMS) }
-    suspend fun files() = asyncResult { adapter.files().take(MAX_ITEMS) }
+    fun locationStatus() = result(EnvironmentPermission.LOCATION) { adapter.locationStatus() }
+    fun sensors() = result(null) { adapter.sensors().take(MAX_ITEMS) }
+    fun nfcStatus() = result(null) { adapter.nfcStatus() }
+    fun usbStatus() = result(null) { adapter.usbStatus() }
+    suspend fun contacts() = asyncResult(EnvironmentPermission.CONTACTS) { adapter.contacts().take(MAX_ITEMS) }
+    suspend fun files() = asyncResult(null) { adapter.files().take(MAX_ITEMS) }
 
     fun toolHandlers(): Map<String, suspend (ToolCall) -> ToolResult<Any>> = mapOf(
         "location.status" to { locationStatus().any() },
@@ -57,19 +61,22 @@ class EnvironmentCapability(private val adapter: EnvironmentAdapter) : AgentCapa
         "files.list" to { files().any() },
     )
 
-    private fun <T> result(read: () -> T): ToolResult<T> = when {
+    private fun <T> result(permission: EnvironmentPermission?, read: () -> T): ToolResult<T> = denial(permission) ?: try {
+        ToolResult(true, read(), verification = VerificationState.VERIFIED)
+    } catch (_: SecurityException) { ToolResult(false, error = ToolError.PERMISSION_REQUIRED, recoverable = true) }
+
+    internal fun <T> denial(permission: EnvironmentPermission?): ToolResult<T>? = when {
         !adapter.supported() -> ToolResult(false, error = ToolError.UNSUPPORTED)
-        !adapter.permissionGranted() -> ToolResult(false, error = ToolError.PERMISSION_REQUIRED, recoverable = true)
-        else -> ToolResult(true, read(), verification = VerificationState.VERIFIED)
+        permission != null && !adapter.permissionGranted(permission) -> ToolResult(false, error = ToolError.PERMISSION_REQUIRED, recoverable = true)
+        else -> null
     }
 
     private companion object { const val MAX_ITEMS = 100; val TOOL_IDS = listOf("location.status", "sensors.list", "nfc.status", "usb.status", "contacts.list", "files.list") }
 }
 
-private suspend fun <T> EnvironmentCapability.asyncResult(read: suspend () -> T): ToolResult<T> = try {
+private suspend fun <T> EnvironmentCapability.asyncResult(permission: EnvironmentPermission?, read: suspend () -> T): ToolResult<T> = try {
     // Suspend adapters retain the same policy boundary as synchronous reads.
-    if (!status().available) ToolResult(false, error = if (!status().details.getValue("supported").toBoolean()) ToolError.UNSUPPORTED else ToolError.PERMISSION_REQUIRED, recoverable = true)
-    else ToolResult(true, read(), verification = VerificationState.VERIFIED)
+    denial(permission) ?: ToolResult(true, read(), verification = VerificationState.VERIFIED)
 } catch (_: SecurityException) { ToolResult(false, error = ToolError.PERMISSION_REQUIRED, recoverable = true) }
 
 private fun <T> ToolResult<T>.any() = ToolResult<Any>(success, payload as Any?, error, recoverable, verification)

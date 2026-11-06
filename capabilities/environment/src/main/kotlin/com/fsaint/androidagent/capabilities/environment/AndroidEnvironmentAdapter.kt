@@ -11,8 +11,12 @@ import android.provider.ContactsContract
 import java.io.File
 
 class AndroidEnvironmentAdapter(private val context: Context) : EnvironmentAdapter {
-    override fun permissionGranted() = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
-        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    override fun permissionGranted(permission: EnvironmentPermission) = context.checkSelfPermission(
+        when (permission) {
+            EnvironmentPermission.LOCATION -> Manifest.permission.ACCESS_COARSE_LOCATION
+            EnvironmentPermission.CONTACTS -> Manifest.permission.READ_CONTACTS
+        },
+    ) == PackageManager.PERMISSION_GRANTED
     override fun supported() = true
     @Suppress("MissingPermission") // EnvironmentCapability checks the runtime permission before invoking this adapter.
     override fun locationStatus(): LocationStatus {
