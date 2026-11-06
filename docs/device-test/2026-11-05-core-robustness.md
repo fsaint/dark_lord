@@ -102,7 +102,7 @@ After the checks, the log check is:
 ## Open items
 
 - Non-owner SMS is silent (no reply, no alert). Owner decision pending.
-- MCP: full catalog kept with a 256-per-server bound instead of the 64/128 caps. Owner confirmation pending.
+- MCP: full catalog kept with a 256-per-server bound instead of the 64/128 caps. Owner approved on 2026-11-06.
 - `open_google`: gpt-5 repeats web searches until the turn limit.
 - `python.exec` can reach private-network addresses that the browser blocks.
 - The suite still expects two tools that do not exist (`notifications.read`, `artifact.list`) and the removed `sensor_log` job.
