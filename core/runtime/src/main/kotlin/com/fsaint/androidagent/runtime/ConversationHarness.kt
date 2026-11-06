@@ -72,7 +72,7 @@ class InMemoryConversationCheckpointStore : ConversationCheckpointStore {
     override suspend fun remove(id: String) { entries.remove(id) }
 }
 
-enum class ConversationStopReason { FINAL_RESPONSE, TURN_LIMIT, CAPABILITY_UNVERIFIED }
+enum class ConversationStopReason { FINAL_RESPONSE, TURN_LIMIT }
 
 data class ConversationResult(
     val response: String?,
@@ -135,32 +135,13 @@ class ConversationHarness(
         var request = original.copy(context = original.context.copy(resources = phoneResources, remoteTools = definitions, mcpInventory = remote.inventory))
         var transcript = starting
         var groundingNotice = listOf(original.groundingNotice, draftNotice).filter(String::isNotBlank).joinToString("\n")
-        var correctedAccessDenial = false
         val calls = transcript.turns.filterIsInstance<ConversationTurn.AssistantTool>().map { it.call }.toMutableList()
         while (transcript.nextTurn < maxTurns) {
             currentCoroutineContext().ensureActive()
             definitions = currentDefinitions()
             request = request.copy(context = request.context.copy(remoteTools = definitions))
-            var response = model.respond(request.copy(transcript = transcript, groundingNotice = groundingNotice,
-                priorMessages = if (correctedAccessDenial) CapabilityGrounding.correctionHistory(request.priorMessages) else request.priorMessages))
+            val response = model.respond(request.copy(transcript = transcript, groundingNotice = groundingNotice))
             currentCoroutineContext().ensureActive()
-            if (response is ConversationResponse.Final && definitions.keys.any { it != MCP_INVENTORY_TOOL } &&
-                (CapabilityGrounding.unverifiedDenial(response.text, transcript) || CapabilityGrounding.unverifiedAccessClaim(response.text, transcript))) {
-                if (correctedAccessDenial) {
-                    transcript = transcript.copy(turns = transcript.turns + ConversationTurn.AssistantFinal(CapabilityGrounding.UNVERIFIED), nextTurn = transcript.nextTurn + 1)
-                    return ConversationResult(CapabilityGrounding.UNVERIFIED, transcript, transcript.nextTurn, calls, ConversationStopReason.CAPABILITY_UNVERIFIED)
-                }
-                correctedAccessDenial = true
-                groundingNotice = listOf(groundingNotice, CapabilityGrounding.CORRECTION).filter(String::isNotBlank).joinToString("\n")
-                // Only app-backed read-only inventory is automatic. All task actions still require
-                // model selection, the original user request, and the existing scope/effect checks.
-                if (MCP_INVENTORY_TOOL in definitions && transcript.turns.filterIsInstance<ConversationTurn.ToolOutput>().none { it.call.name == MCP_INVENTORY_TOOL || it.call.name == MCP_SEARCH_TOOL }) {
-                    response = ConversationResponse.Tool(ToolCall(MCP_INVENTORY_TOOL))
-                } else {
-                    transcript = transcript.copy(nextTurn = transcript.nextTurn + 1)
-                    continue
-                }
-            }
             when (response) {
                 is ConversationResponse.Final -> {
                     transcript = transcript.copy(

@@ -207,6 +207,19 @@ class ConversationHarnessTest {
 
         assertEquals("artifact_cur", sentArtifact)
     }
+    @Test fun honestRefusalIsReturnedUnchanged() = runTest {
+        val remote = object : ConversationToolExtension {
+            override suspend fun prepare(session: com.fsaint.androidagent.model.ScopedAgentSession) = ConversationToolSnapshot(
+                definitions = mapOf("mcp_mail_send" to com.fsaint.androidagent.policy.RemoteToolDefinition("mcp_mail_send", "Send mail", """{"type":"object"}""")),
+            )
+        }
+        val model = ScriptedConversationModel(ConversationResponse.Final("I can't send that without a phone number."))
+
+        val result = ConversationHarness(model, router(), extension = remote).run(ConversationRequest(session, event, context, "text my brother"))
+
+        assertEquals("I can't send that without a phone number.", result.response)
+        assertEquals(1, result.turns)
+    }
 }
 
 private fun router(vararg tools: Pair<String, suspend (ToolCall) -> ToolResult<*>>) = ScopedToolRouter(
