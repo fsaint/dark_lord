@@ -53,11 +53,18 @@ import com.fsaint.androidagent.model.VerificationState
     @Query("SELECT * FROM tool_effects WHERE id = :id") suspend fun toolEffect(id: String): ToolEffectEntity?
     @Query("UPDATE tool_effects SET state = 'COMPLETED', payload = :payload, success = :success, error = :error, recoverable = :recoverable, verification = :verification WHERE id = :id")
     suspend fun completeToolEffect(id: String, payload: ByteArray?, success: Boolean, error: String?, recoverable: Boolean, verification: String)
+    @Query("DELETE FROM tool_effects WHERE eventId IN (SELECT id FROM events WHERE deliveryState = 'COMPLETED' AND occurredAtEpochMs < :cutoff)")
+    suspend fun deleteToolEffectsOfCompletedBefore(cutoff: Long): Int
+    @Query("DELETE FROM pending_replies WHERE eventId IN (SELECT id FROM events WHERE deliveryState = 'COMPLETED' AND occurredAtEpochMs < :cutoff)")
+    suspend fun deletePendingRepliesOfCompletedBefore(cutoff: Long): Int
+    @Query("DELETE FROM events WHERE deliveryState = 'COMPLETED' AND occurredAtEpochMs < :cutoff")
+    suspend fun deleteCompletedBefore(cutoff: Long): Int
 }
 
 @Dao interface AuditRecordDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(entity: AuditRecordEntity)
     @Query("SELECT * FROM audit_records ORDER BY occurredAtEpochMs") suspend fun all(): List<AuditRecordEntity>
+    @Query("DELETE FROM audit_records WHERE occurredAtEpochMs < :cutoff") suspend fun deleteBefore(cutoff: Long): Int
 }
 
 @Dao interface DurableStateDao {
@@ -79,6 +86,7 @@ import com.fsaint.androidagent.model.VerificationState
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putConversation(value: ConversationMessageEntity)
     @Query("SELECT * FROM conversation_messages WHERE sessionId = :sessionId ORDER BY createdAtEpochMs, id")
     suspend fun conversation(sessionId: String): List<ConversationMessageEntity>
+    @Query("DELETE FROM conversation_messages WHERE createdAtEpochMs < :cutoff") suspend fun deleteConversationBefore(cutoff: Long): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putMemory(value: MemoryEntryEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSchedule(value: ScheduleEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putCapabilityStatus(value: CapabilityStatusEntity)

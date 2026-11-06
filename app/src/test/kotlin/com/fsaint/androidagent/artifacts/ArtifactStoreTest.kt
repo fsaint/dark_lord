@@ -86,4 +86,26 @@ class ArtifactStoreTest {
 
         assertEquals(image.id, store.latest("image/")!!.first.id)
     }
+
+    @Test fun storeEvictsOldestUnpinnedWhenFull() {
+        var now = 1_000L
+        val store = ArtifactStore(java.nio.file.Files.createTempDirectory("evict").toFile(), maxBytes = 10, ttlMillis = 60_000, clock = { now }, maxTotalBytes = 25)
+        val oldest = store.store(ByteArray(10) { 1 }, "image/jpeg"); now += 1
+        val pinned = store.store(ByteArray(10) { 2 }, "image/jpeg"); now += 1
+        store.retain(pinned.id, "chat:r1")
+
+        val newest = store.store(ByteArray(10) { 3 }, "image/jpeg")
+
+        kotlin.test.assertNull(store.metadata(oldest.id))
+        kotlin.test.assertNotNull(store.metadata(pinned.id))
+        kotlin.test.assertNotNull(store.metadata(newest.id))
+    }
+
+    @Test fun storeFailsOnlyWhenPinnedExceedCap() {
+        val store = ArtifactStore(java.nio.file.Files.createTempDirectory("full").toFile(), maxBytes = 10, ttlMillis = 60_000, clock = { 1_000L }, maxTotalBytes = 25)
+        store.retain(store.store(ByteArray(10), "image/jpeg").id, "chat:r1")
+        store.retain(store.store(ByteArray(10), "image/jpeg").id, "chat:r2")
+
+        kotlin.test.assertFailsWith<IllegalArgumentException> { store.store(ByteArray(10), "image/jpeg") }
+    }
 }

@@ -152,7 +152,12 @@ class DarkLordApplication : Application() {
     val textChats by lazy { com.fsaint.androidagent.chat.ChatTasks(CoroutineScope(applicationSupervisor + Dispatchers.Main.immediate)) { chatId, text, selected ->
         runChatMessage(chatId, text, selectedArtifactId = selected)
     } }
-    private val chatRecovery by lazy { applicationScope.async { chats.recover(); artifactStore.reconcileChatReferences(chats.attachmentReferences()) } }
+    private val retention by lazy { com.fsaint.androidagent.data.RetentionPolicy(database) }
+    private val chatRecovery by lazy { applicationScope.async {
+        chats.recover()
+        runCatching { retention.prune() }.onFailure { android.util.Log.w("DarkLordRetention", "prune failed: ${it::class.simpleName}") }
+        artifactStore.reconcileChatReferences(chats.attachmentReferences(retainArchivedSince = retention.cutoff()))
+    } }
     private val chatTurns by lazy {
         ChatTurnCoordinator(chats,
             readImage = { id -> artifactStore.read(id)?.takeIf { it.first.mimeType.startsWith("image/") }?.let {

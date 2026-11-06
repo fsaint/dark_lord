@@ -28,7 +28,8 @@ interface ChatDao {
     @Query("SELECT chatId FROM outside_chats WHERE ownerId=:ownerId") suspend fun outside(ownerId: String): String?
     @Insert suspend fun insertChat(chat: ChatEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setOutside(outside: OutsideChatEntity)
-    @Query("UPDATE chats SET archived=1 WHERE id=:id") suspend fun archive(id: String)
+    /** updatedAt doubles as the archive time once a chat is archived. */
+    @Query("UPDATE chats SET archived=1, updatedAt=:now WHERE id=:id") suspend fun archive(id: String, now: Long)
     @Query("UPDATE chats SET title=:title, updatedAt=:now WHERE id=:id") suspend fun rename(id: String, title: String, now: Long)
     @Query("UPDATE chats SET updatedAt=:now WHERE id=:id") suspend fun touch(id: String, now: Long)
     @Query("SELECT m.id,m.requestId,m.sequence,m.role,m.text,a.artifactId FROM chat_messages m LEFT JOIN chat_attachments a ON a.messageId=m.id WHERE m.chatId=:id ORDER BY m.sequence")
@@ -42,7 +43,8 @@ interface ChatDao {
     @Insert suspend fun insertRequest(request: ChatRequestEntity)
     @Insert suspend fun insertMessage(message: ChatMessageEntity)
     @Insert suspend fun insertAttachment(attachment: ChatAttachmentEntity)
-    @Query("SELECT a.artifactId,m.requestId FROM chat_attachments a JOIN chat_messages m ON m.id=a.messageId") suspend fun attachmentReferences(): List<ChatArtifactReference>
+    @Query("SELECT a.artifactId,m.requestId FROM chat_attachments a JOIN chat_messages m ON m.id=a.messageId JOIN chats c ON c.id=m.chatId WHERE c.archived=0 OR c.updatedAt >= :archivedSince")
+    suspend fun attachmentReferences(archivedSince: Long): List<ChatArtifactReference>
     @Query("SELECT COUNT(*) FROM chat_messages WHERE id=:id") suspend fun messageExists(id: String): Int
     @Query("SELECT COALESCE(MAX(sequence), -1)+1 FROM chat_messages WHERE chatId=:id") suspend fun nextSequence(id: String): Long
     @Query("UPDATE chat_requests SET state=:state WHERE id=:id") suspend fun finish(id: String, state: String)
@@ -63,7 +65,7 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
         dao.outside(ownerId)?.let { owned(ownerId, it).model(true) } ?: createLocked(ownerId, "Outside chat").also { dao.setOutside(OutsideChatEntity(ownerId, it.id)) }.model(true)
     }
     override suspend fun newOutside(ownerId: String): Chat = database.withTransaction {
-        dao.outside(ownerId)?.let { require(dao.active(it) == 0) { "Stop the current chat first" }; dao.archive(it) }
+        dao.outside(ownerId)?.let { require(dao.active(it) == 0) { "Stop the current chat first" }; dao.archive(it, clock()) }
         createLocked(ownerId, "Outside chat").also { dao.setOutside(OutsideChatEntity(ownerId, it.id)) }.model(true)
     }
     override suspend fun channelChat(ownerId: String, channel: String): Chat = database.withTransaction {
@@ -149,7 +151,8 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
         }
         dao.recover()
     }
-    suspend fun attachmentReferences(): Map<String, Set<String>> = dao.attachmentReferences().groupBy { it.artifactId }.mapValues { (_, refs) -> refs.map { "chat:${it.requestId}" }.toSet() }
+    /** Photo pins held by chats; a chat archived before [retainArchivedSince] no longer pins its photos. */
+    suspend fun attachmentReferences(retainArchivedSince: Long = Long.MIN_VALUE): Map<String, Set<String>> = dao.attachmentReferences(retainArchivedSince).groupBy { it.artifactId }.mapValues { (_, refs) -> refs.map { "chat:${it.requestId}" }.toSet() }
 }
 
 private val CHANNEL_TITLES = mapOf("TELEGRAM" to "Telegram", "SMS" to "SMS", "LOCAL_API" to "Local API")

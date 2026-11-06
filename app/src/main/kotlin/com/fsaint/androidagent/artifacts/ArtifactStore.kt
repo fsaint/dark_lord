@@ -55,7 +55,13 @@ class ArtifactStore(
         require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported artifact type" }
         val now = clock()
         cleanupLocked(now)
-        val used = directory.listFiles()?.filter { validId(it.name) || validId(it.name.removeSuffix(".tmp")) || validId(it.name.removeSuffix(".meta.tmp")) }?.sumOf { it.length() } ?: 0
+        var used = directory.listFiles()?.filter { validId(it.name) || validId(it.name.removeSuffix(".tmp")) || validId(it.name.removeSuffix(".meta.tmp")) }?.sumOf { it.length() } ?: 0
+        // When full, make room by dropping the oldest artifacts nothing pins (no chat, job or delivery).
+        if (used + bytes.size > maxTotalBytes) {
+            metadata.values.filter { references[it.id].isNullOrEmpty() }.sortedBy { it.createdAtEpochMs }.forEach { victim ->
+                if (used + bytes.size > maxTotalBytes) { used -= victim.sizeBytes; deleteLocked(victim.id) }
+            }
+        }
         require(used + bytes.size <= maxTotalBytes) { "Artifact storage is full. Free space before taking another picture." }
         val id = "artifact_${UUID.randomUUID()}"
         val temporary = File(directory, "$id.tmp")
