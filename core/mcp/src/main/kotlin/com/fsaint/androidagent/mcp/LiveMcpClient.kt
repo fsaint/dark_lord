@@ -4,6 +4,9 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.util.concurrent.atomic.AtomicLong
 
+/** Memory bound per server; the model only ever sees the loaded subset (see McpConversationExtension). */
+const val MAX_MCP_TOOLS_PER_SERVER = 256
+
 data class LiveMcpTool(val name: String, val description: String, val inputSchema: JsonObject, val readOnly: Boolean = false)
 data class McpSession(val endpoint: String, val version: String, val id: String?, var toolsChanged: Boolean = false)
 data class McpDiscovery(val session: McpSession, val tools: List<LiveMcpTool>, val notices: List<String>)
@@ -42,10 +45,16 @@ class LiveMcpClient(private val transport: McpStreamTransport) {
                     (obj["annotations"] as? JsonObject)?.get("readOnlyHint") == JsonPrimitive(true))
             }
             cursor = (result["nextCursor"] as? JsonPrimitive)?.contentOrNull
-            if (cursor == null) return McpDiscovery(session, tools, notices.distinct())
+            if (cursor == null) return capped(session, tools, notices)
             if (!cursors.add(requireNotNull(cursor))) throw McpFailure("UNSUPPORTED", "MCP pagination repeated a cursor.")
         }
-        return McpDiscovery(session, tools, notices + "Tool discovery limited to 10 pages.")
+        return capped(session, tools, notices + "Tool discovery limited to 10 pages.")
+    }
+
+    private fun capped(session: McpSession, tools: List<LiveMcpTool>, notices: List<String>): McpDiscovery {
+        if (tools.size <= MAX_MCP_TOOLS_PER_SERVER) return McpDiscovery(session, tools, notices.distinct())
+        val omitted = tools.size - MAX_MCP_TOOLS_PER_SERVER
+        return McpDiscovery(session, tools.take(MAX_MCP_TOOLS_PER_SERVER), (notices + "$omitted tools omitted (limit $MAX_MCP_TOOLS_PER_SERVER per server).").distinct())
     }
 
     suspend fun call(session: McpSession, name: String, arguments: JsonObject): JsonObject = rpc(session.endpoint, session, "tools/call", buildJsonObject {
@@ -80,7 +89,10 @@ class LiveMcpClient(private val transport: McpStreamTransport) {
         }
         checkStatus(response.status, session)
         val envelope = answer ?: throw McpFailure("UNREACHABLE", "MCP stream ended without a matching response; outcome unknown.")
-        if (envelope["error"] != null) throw McpFailure("PROTOCOL_ERROR", "MCP server returned a protocol error.")
+        envelope["error"]?.let { error ->
+            val message = ((error as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull?.replace(Regex("\\s+"), " ")?.take(300)
+            throw McpFailure("PROTOCOL_ERROR", if (message.isNullOrBlank()) "MCP server returned a protocol error." else "MCP server error: $message")
+        }
         (envelope["result"] as? JsonObject ?: throw McpFailure("UNSUPPORTED", "Invalid MCP result.")) to response
     } ?: throw McpFailure("UNREACHABLE", "MCP request timed out; outcome unknown.")
     private fun checkStatus(status: Int, session: McpSession?) {

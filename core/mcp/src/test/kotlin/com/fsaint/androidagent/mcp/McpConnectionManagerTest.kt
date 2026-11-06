@@ -2,6 +2,7 @@ package com.fsaint.androidagent.mcp
 
 import com.fsaint.androidagent.model.*
 import com.fsaint.androidagent.policy.*
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -197,5 +198,79 @@ class McpConnectionManagerTest {
         val manager = McpConnectionManager({ listOf(McpConnection("saved", "Server", "https://example.test")) }, scopes, LiveMcpClient(wire))
         assertTrue(manager.snapshot(owner).tools.isEmpty())
         assertEquals("AUTH_REQUIRED", manager.states.value["saved"]!!.status)
+    }
+
+    private fun wire(onCall: suspend (McpExchangeRequest, FixtureWire, suspend (JsonObject) -> Boolean) -> McpStreamResponse, readOnly: Boolean = false): Pair<FixtureWire, McpStreamTransport> {
+        val fixture = FixtureWire()
+        return fixture to object : McpStreamTransport {
+            override suspend fun exchange(request: McpExchangeRequest, onMessage: suspend (JsonObject) -> Boolean): McpStreamResponse = when (request.body["method"]) {
+                JsonPrimitive("tools/call") -> onCall(request, fixture, onMessage)
+                JsonPrimitive("tools/list") -> fixture.exchange(request) { message ->
+                    if (!readOnly) onMessage(message) else onMessage(JsonObject(message + ("result" to parseMcpObject(
+                        """{"tools":[{"name":"lookup","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]}"""))))
+                }
+                else -> fixture.exchange(request, onMessage)
+            }
+        }
+    }
+
+    @Test fun toolsAreCappedPerServer() = runTest {
+        val manager = McpConnectionManager({ listOf(McpConnection("big", "Big", "https://big.test")) }, scopes, LiveMcpClient(CatalogWire(300)))
+        val snapshot = manager.snapshot(owner)
+        assertEquals(MAX_MCP_TOOLS_PER_SERVER, snapshot.tools.size)
+        assertTrue(manager.states.value["big"]!!.message.contains("omitted"))
+    }
+
+    @Test fun slowCallDoesNotBlockDiscovery() = runTest {
+        val (_, transport) = wire({ request, fixture, onMessage -> delay(30_000); fixture.exchange(request, onMessage) })
+        val manager = McpConnectionManager({ listOf(McpConnection("saved", "Server", "https://example.test")) }, scopes, LiveMcpClient(transport))
+        val snapshot = manager.snapshot(owner)
+        val call = async { manager.execute(owner, snapshot, ToolCall(snapshot.tools.keys.single(), mapOf(MCP_ARGUMENTS_KEY to "{}"))) }
+        runCurrent()
+
+        manager.refresh(owner, "saved")
+
+        assertTrue(testScheduler.currentTime < 30_000, "refresh waited for the in-flight call")
+        assertEquals("READY", manager.states.value["saved"]!!.status)
+        call.cancel()
+    }
+
+    @Test fun callFailureKeepsServerCached() = runTest {
+        var calls = 0
+        val (_, transport) = wire({ request, fixture, onMessage -> calls++; if (calls == 1) McpStreamResponse(500) else fixture.exchange(request, onMessage) })
+        val manager = McpConnectionManager({ listOf(McpConnection("saved", "Server", "https://example.test")) }, scopes, LiveMcpClient(transport))
+        val snapshot = manager.snapshot(owner)
+        val call = ToolCall(snapshot.tools.keys.single(), mapOf(MCP_ARGUMENTS_KEY to "{}"))
+
+        assertFalse(manager.execute(owner, snapshot, call).success)
+        assertTrue(manager.execute(owner, snapshot, call).success)
+        assertEquals(2, calls)
+    }
+
+    @Test fun expiredSessionReinitializesOnceForReadOnlyTool() = runTest {
+        var calls = 0
+        val (fixture, transport) = wire({ request, fixture, onMessage -> calls++; if (calls == 1) McpStreamResponse(404) else fixture.exchange(request, onMessage) }, readOnly = true)
+        val manager = McpConnectionManager({ listOf(McpConnection("saved", "Server", "https://example.test")) }, scopes, LiveMcpClient(transport))
+        val snapshot = manager.snapshot(owner)
+
+        val result = manager.execute(owner, snapshot, ToolCall(snapshot.tools.keys.single(), mapOf(MCP_ARGUMENTS_KEY to "{}")))
+
+        assertTrue(result.success, result.payload.toString())
+        assertEquals(2, calls)
+        assertEquals(2, fixture.methods.count { it == "initialize" })
+    }
+
+    @Test fun jsonRpcErrorMessageIsSurfaced() = runTest {
+        val (_, transport) = wire({ request, _, onMessage ->
+            onMessage(buildJsonObject { put("jsonrpc", "2.0"); put("id", request.body["id"]!!); put("error", buildJsonObject { put("code", -32000); put("message", "quota exceeded for account") }) })
+            McpStreamResponse(200)
+        })
+        val manager = McpConnectionManager({ listOf(McpConnection("saved", "Server", "https://example.test")) }, scopes, LiveMcpClient(transport))
+        val snapshot = manager.snapshot(owner)
+
+        val result = manager.execute(owner, snapshot, ToolCall(snapshot.tools.keys.single(), mapOf(MCP_ARGUMENTS_KEY to "{}")))
+
+        assertFalse(result.success)
+        assertTrue(result.payload.toString().contains("quota exceeded for account"), result.payload.toString())
     }
 }

@@ -122,38 +122,65 @@ class McpConnectionManager(
         val binding = snapshot.tools[call.name] ?: return ToolResult(false, error = ToolError.NOT_FOUND)
         val id = binding.connection.id
         if (!scopes.permits(session, ResourceType.MCP, id)) return ToolResult(false, error = ToolError.SCOPE_DENIED)
-        return locks.computeIfAbsent(id) { Mutex() }.withLock {
-            val current = configurations()
-            val cached = synchronized(publicationLock) {
-                cache[id]?.takeIf { generation(id) == binding.generation && current.any { config -> config == binding.connection } && it.configuration == binding.connection && it.generation == binding.generation && it.discovery.tools.any { tool -> tool == binding.tool } }
-            } ?: return@withLock ToolResult(false, error = ToolError.NOT_FOUND)
-            if (!scopes.permits(session, ResourceType.MCP, id)) return@withLock ToolResult(false, error = ToolError.SCOPE_DENIED)
-            val args = try { parseMcpObject(requireNotNull(call.arguments[MCP_ARGUMENTS_KEY])) } catch (_: Exception) { return@withLock ToolResult(false, error = ToolError.FAILED, payload = "Invalid MCP arguments.") }
+        val args = try { parseMcpObject(requireNotNull(call.arguments[MCP_ARGUMENTS_KEY])) } catch (_: Exception) { return ToolResult(false, error = ToolError.FAILED, payload = "Invalid MCP arguments.") }
+        // The lock guards connection state only; the remote call runs outside it so a slow tool
+        // never blocks discovery or other calls to the same server.
+        var cached = currentBinding(binding) ?: return ToolResult(false, error = ToolError.NOT_FOUND)
+        if (!scopes.permits(session, ResourceType.MCP, id)) return ToolResult(false, error = ToolError.SCOPE_DENIED)
+        var reconnected = false
+        while (true) {
             currentCoroutineContext().ensureActive()
             try {
-                val result = client.call(cached.discovery.session, binding.tool.name, args)
-                validateResult(result)
-                val failed = (result["isError"] as? JsonPrimitive)?.booleanOrNull == true
-                val parts = (result["content"] as? JsonArray).orEmpty().mapNotNull { part ->
-                    val block = part as? JsonObject ?: return@mapNotNull "Unsupported result block."
-                    when ((block["type"] as? JsonPrimitive)?.contentOrNull) {
-                        "text" -> (block["text"] as? JsonPrimitive)?.contentOrNull
-                        "image", "audio" -> "Binary MCP result received; delivery is unsupported in this release."
-                        "resource_link", "resource" -> "MCP resource result received; it was not fetched."
-                        else -> "Unsupported MCP result block."
-                    }
-                }
-                val text = (parts + listOfNotNull(result["structuredContent"]?.toString())).joinToString("\n")
-                val bounded = text.take(24_000) + if (text.length > 24_000) "\n[Result truncated]" else ""
-                ToolResult(!failed, payload = bounded.ifBlank { "Tool returned no text content." }, error = if (failed) ToolError.FAILED else null, verification = VerificationState.VERIFIED)
-            } catch (cancelled: CancellationException) { publishFailure(id, binding.generation, cancelled); throw cancelled }
-            catch (error: Exception) {
-                publishFailure(id, binding.generation, error)
+                return toToolResult(client.call(cached.discovery.session, binding.tool.name, args))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 val failure = error as? McpFailure
-                ToolResult(false, error = if (failure?.kind == "AUTH_REQUIRED") ToolError.PERMISSION_REQUIRED else ToolError.NETWORK_ERROR,
-                    payload = (failure?.detail ?: "MCP request failed.") + " A dispatched action may have completed. Do not automatically repeat it.")
+                if (failure?.kind == "SESSION_EXPIRED") {
+                    // A read-only call is safe to repeat once on a fresh session; anything else is not.
+                    if (binding.tool.readOnly && !reconnected) {
+                        reconnected = true
+                        synchronized(publicationLock) { cache.remove(id) }
+                        cached = load(binding.connection)?.takeIf { fresh -> fresh.discovery.tools.any { it == binding.tool } }
+                            ?: return failed(failure)
+                        continue
+                    }
+                    publishFailure(id, binding.generation, error)
+                }
+                return failed(failure)
             }
         }
+    }
+
+    private suspend fun currentBinding(binding: McpBinding): Cached? {
+        val id = binding.connection.id
+        return locks.computeIfAbsent(id) { Mutex() }.withLock {
+            val current = configurations()
+            synchronized(publicationLock) {
+                cache[id]?.takeIf { generation(id) == binding.generation && current.any { config -> config == binding.connection } && it.configuration == binding.connection && it.generation == binding.generation && it.discovery.tools.any { tool -> tool == binding.tool } }
+            }
+        }
+    }
+
+    private fun failed(failure: McpFailure?): ToolResult<Any> =
+        ToolResult(false, error = if (failure?.kind == "AUTH_REQUIRED") ToolError.PERMISSION_REQUIRED else ToolError.NETWORK_ERROR,
+            payload = (failure?.detail ?: "MCP request failed.") + " A dispatched action may have completed. Do not automatically repeat it.")
+
+    private fun toToolResult(result: JsonObject): ToolResult<Any> {
+        validateResult(result)
+        val failed = (result["isError"] as? JsonPrimitive)?.booleanOrNull == true
+        val parts = (result["content"] as? JsonArray).orEmpty().mapNotNull { part ->
+            val block = part as? JsonObject ?: return@mapNotNull "Unsupported result block."
+            when ((block["type"] as? JsonPrimitive)?.contentOrNull) {
+                "text" -> (block["text"] as? JsonPrimitive)?.contentOrNull
+                "image", "audio" -> "Binary MCP result received; delivery is unsupported in this release."
+                "resource_link", "resource" -> "MCP resource result received; it was not fetched."
+                else -> "Unsupported MCP result block."
+            }
+        }
+        val text = (parts + listOfNotNull(result["structuredContent"]?.toString())).joinToString("\n")
+        val bounded = text.take(24_000) + if (text.length > 24_000) "\n[Result truncated]" else ""
+        return ToolResult(!failed, payload = bounded.ifBlank { "Tool returned no text content." }, error = if (failed) ToolError.FAILED else null, verification = VerificationState.VERIFIED)
     }
 
     private fun validateResult(result: JsonObject) {
