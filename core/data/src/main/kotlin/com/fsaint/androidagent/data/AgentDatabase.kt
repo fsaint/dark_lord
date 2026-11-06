@@ -62,7 +62,8 @@ import com.fsaint.androidagent.model.VerificationState
 }
 
 @Dao interface AuditRecordDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(entity: AuditRecordEntity)
+    /** Audit ids are derived from the event, so a duplicate is the same fact recorded again. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(entity: AuditRecordEntity)
     @Query("SELECT * FROM audit_records ORDER BY occurredAtEpochMs") suspend fun all(): List<AuditRecordEntity>
     @Query("DELETE FROM audit_records WHERE occurredAtEpochMs < :cutoff") suspend fun deleteBefore(cutoff: Long): Int
 }

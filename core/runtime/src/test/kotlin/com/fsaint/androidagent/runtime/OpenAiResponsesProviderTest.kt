@@ -364,6 +364,17 @@ class OpenAiResponsesProviderTest {
         assertEquals(JsonPrimitive("low"), reasoning?.get("effort"))
     }
 
+    @Test fun nonReasoningModelNeverGetsReasoningParameter() = runTest {
+        for (id in listOf("gpt-4o", "gpt-4.1-mini")) {
+            val (client, seen) = captured(model = { id })
+            client.respond(ConversationRequest(sessionOn("VOICE"), event, AgentContext(emptySet(), emptyMap()), "hi"))
+            assertFalse(Json.parseToJsonElement(seen.single().body).jsonObject.containsKey("reasoning"), id)
+        }
+        val (client, seen) = captured(model = { "o4-mini" })
+        client.respond(ConversationRequest(sessionOn("CAPTURE"), event, AgentContext(emptySet(), emptyMap()), "hi"))
+        assertTrue(Json.parseToJsonElement(seen.single().body).jsonObject.containsKey("reasoning"))
+    }
+
     @Test fun textChannelOmitsReasoning() = runTest {
         val (client, seen) = captured()
         client.respond(ConversationRequest(sessionOn("TELEGRAM"), event, AgentContext(emptySet(), emptyMap()), "hi"))

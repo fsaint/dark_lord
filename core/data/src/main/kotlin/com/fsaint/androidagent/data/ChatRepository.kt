@@ -74,6 +74,12 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
         (dao.chat(id) ?: ChatEntity(id, ownerId, CHANNEL_TITLES[channel.uppercase()] ?: channel, clock(), clock(), false).also { dao.insertChat(it) })
             .also { require(it.ownerId == ownerId) { "Chat unavailable" } }.model()
     }
+    /** Archives an idle chat; a chat with a running request stays active. */
+    suspend fun archive(ownerId: String, chatId: String) = database.withTransaction {
+        owned(ownerId, chatId)
+        require(dao.active(chatId) == 0) { "This chat is busy" }
+        dao.archive(chatId, clock())
+    }
     override suspend fun create(ownerId: String, title: String): Chat = database.withTransaction { createLocked(ownerId, title).model() }
     override suspend fun rename(ownerId: String, chatId: String, title: String) = database.withTransaction {
         owned(ownerId, chatId)

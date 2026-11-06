@@ -435,8 +435,12 @@ class DarkLordApplication : Application() {
         require(text.isNotBlank()) { "Message is required" }
         require(text.length <= 16_384) { "Message is too long" }
         val owner = principals.owner() ?: error("No owner is configured")
-        val chat = chats.channelChat(owner.id, "LOCAL_API")
-        return LocalChatReply.from(runChatTurn(chat.id, text, "LOCAL_API"))
+        val isolated = IsolatedChatTurns(
+            create = { chats.create(owner.id, "Local API").id },
+            run = { chatId, message -> runChatTurn(chatId, message, "LOCAL_API") },
+            archive = { chatId -> chats.archive(owner.id, chatId) },
+        )
+        return LocalChatReply.from(isolated.run(text))
     }
 
     /** Captures one owner-authorized foreground photo and asks the multimodal agent for next steps. */

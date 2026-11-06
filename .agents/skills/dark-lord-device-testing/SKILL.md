@@ -23,7 +23,7 @@ From the repository root:
 ```bash
 python3 tools/chat_api_test.py \
   --url http://127.0.0.1:8765 \
-  --timeout 90 \
+  --timeout 260 \
   --report /tmp/dark-lord-chat-api.json
 ```
 

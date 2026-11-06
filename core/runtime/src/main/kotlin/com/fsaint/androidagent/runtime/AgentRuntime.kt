@@ -8,6 +8,8 @@ import com.fsaint.androidagent.model.ScopedAgentSession
 import com.fsaint.androidagent.model.ToolError
 import com.fsaint.androidagent.model.VerificationState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -21,6 +23,7 @@ class AgentRuntime(
     private val events: EventStore,
     private val audit: AuditStore,
     private val replies: ReplySender,
+    private val sendRetryDelaysMs: List<Long> = listOf(2_000, 10_000, 30_000),
     private val ownerTurn: suspend (ScopedAgentSession, AgentEvent) -> String,
 ) {
     private val turnLocks = ConcurrentHashMap<String, Mutex>()
@@ -43,6 +46,9 @@ class AgentRuntime(
         val text = turnLocks.getOrPut(session.id) { Mutex() }.withLock {
             try {
                 ownerTurn(session, event)
+            } catch (timeout: TimeoutCancellationException) {
+                // The turn's own deadline, not a shutdown: the owner still gets an answer.
+                "That took too long and was stopped. Try again, or ask for something smaller."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -50,9 +56,24 @@ class AgentRuntime(
             }
         }
         events.savePendingReply(PendingReply(event.id, session.channel, recipient, text))
-        replies.send(session.channel, recipient, text)
+        sendWithRetry(session.channel, recipient, text)
         events.clearPendingReply(event.id)
         events.markCompleted(event.id)
+    }
+
+    /** Remote channels drop sends on flaky networks; the answer is already paid for, so retry. */
+    private suspend fun sendWithRetry(channel: String, recipient: String, text: String) {
+        for (wait in sendRetryDelaysMs) {
+            try {
+                replies.send(channel, recipient, text)
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                delay(wait)
+            }
+        }
+        replies.send(channel, recipient, text)
     }
 
     private fun failureMessage(error: Exception): String {

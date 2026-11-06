@@ -63,20 +63,6 @@ class AgentRuntimeTest {
     }
 
     @Test
-    fun failedReplyRetriesStoredResponseWithoutRunningTheTurnAgain() = runTest {
-        val events = InMemoryEventStore()
-        val replies = FailOnceReplySender()
-        var turns = 0
-        val runtime = AgentRuntime(events, InMemoryAuditStore(), replies) { _, _ -> turns++; "72%" }
-
-        assertFailsWith<IllegalStateException> { runtime.process(owner, message("t3")) }
-        runtime.process(owner, message("t3"))
-
-        assertEquals(1, turns)
-        assertEquals(listOf("72%"), replies.delivered)
-    }
-
-    @Test
     fun ownerTurnsOnTheSameChannelRunInOrder() = runTest {
         val replies = InMemoryReplySender()
         val releaseSlow = CompletableDeferred<Unit>()
@@ -97,6 +83,30 @@ class AgentRuntimeTest {
         slow.await(); ping.await()
 
         assertEquals(listOf("slow", "ping"), replies.sent.map { it.text })
+    }
+
+    @Test
+    fun turnTimeoutStillRepliesOnTheChannel() = runTest {
+        val events = InMemoryEventStore()
+        val replies = InMemoryReplySender()
+        val runtime = AgentRuntime(events, InMemoryAuditStore(), replies) { _, _ -> kotlinx.coroutines.withTimeout(10) { kotlinx.coroutines.awaitCancellation() } }
+
+        runtime.process(owner, message("t6"))
+
+        assertEquals("That took too long and was stopped. Try again, or ask for something smaller.", replies.sent.single().text)
+        assertTrue("t6" in events.completed)
+    }
+
+    @Test
+    fun transientSendFailureIsRetriedWithinOneDelivery() = runTest {
+        val events = InMemoryEventStore()
+        val replies = FailOnceReplySender()
+        val runtime = AgentRuntime(events, InMemoryAuditStore(), replies) { _, _ -> "72%" }
+
+        runtime.process(owner, message("t7"))
+
+        assertEquals(listOf("72%"), replies.delivered)
+        assertTrue("t7" in events.completed)
     }
 
     private class FailOnceReplySender : ReplySender {

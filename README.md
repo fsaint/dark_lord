@@ -37,7 +37,7 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - App-backed `mcp_inventory` reports configured servers and distinguishes discovered tools from loaded tools. `tool_search` searches the full authorized catalog and loads matching definitions within the model's function limit.
 - The local chat API records execution and sanitized output/artifact evidence. Its device suite distinguishes verified results, expected unavailable capabilities, explanations requiring review, and failures; a fluent reply alone cannot pass an execution test.
 - Owner-facing MCP settings with connection status, discovered tool names/counts, last-check time, Refresh, and Remove. OAuth metadata is retained, but authenticated connections are not implemented in this release. Inbound MCP remains a protocol foundation, not a running listener.
-- Owner messages on Telegram, SMS and the local API each run in one persistent chat per channel, with history, through the same turn path as in-app chats. Messages from anyone else are recorded, not answered.
+- Owner messages on Telegram and SMS each run in one persistent chat per channel, with history, through the same turn path as in-app chats; each local-API request gets its own short-lived chat. Messages from anyone else are recorded, not answered.
 - Release signing, APK checksums, sideloading instructions, automated JVM/app tests, lint, and connected-device acceptance tests.
 
 ## Documentation
