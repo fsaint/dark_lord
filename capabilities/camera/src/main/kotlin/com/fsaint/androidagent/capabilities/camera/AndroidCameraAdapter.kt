@@ -100,6 +100,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
         synchronized(videoLock) {
             if (videoStarting || activeVideo != null) return CameraOperationOutcome.DeviceBusy
             videoStarting = true
+            completedVideo?.discardUncollected()
             completedVideo = null
         }
 
@@ -177,6 +178,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
         var recorder: VideoRecorderSession? = null
         var timeout: Runnable? = null
         var recordingStarted = false
+        var openPending = false
         try {
             val configuration = VideoRecorderConfiguration.create(
                 width = size.width,
@@ -188,7 +190,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
                 handler.post { stopVideoAtLimit() }
             }
             recorder = recorderSession
-            val openedCamera = when (val opened = openVideoCamera(cameraId, handler)) {
+            val openedCamera = when (val opened = openVideoCamera(cameraId, handler, onTimeout = { openPending = true }, afterLateOpen = { thread.quitSafely() })) {
                 is VideoCameraOpen.Success -> opened.camera
                 is VideoCameraOpen.Failure -> return opened.outcome
             }
@@ -221,7 +223,8 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
             if (!recordingStarted) timeout?.let(handler::removeCallbacks)
             recorder?.abort()
             camera?.close()
-            if (!recordingStarted) thread.quitSafely()
+            // After an open timeout the thread must survive to deliver and close a late device.
+            if (!recordingStarted && !openPending) thread.quitSafely()
         }
     }
 
@@ -236,8 +239,9 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun openVideoCamera(cameraId: String, handler: Handler): VideoCameraOpen<CameraDevice> {
-        val opened = VideoOpenGate<CameraDevice> { it.close() }
+    /** On timeout the caller must keep the handler thread alive; [afterLateOpen] runs once a late device is closed. */
+    private suspend fun openVideoCamera(cameraId: String, handler: Handler, onTimeout: () -> Unit, afterLateOpen: () -> Unit): VideoCameraOpen<CameraDevice> {
+        val opened = VideoOpenGate<CameraDevice> { it.close(); afterLateOpen() }
         cameraManager.openCamera(
             cameraId,
             object : CameraDevice.StateCallback() {
@@ -258,6 +262,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
             handler,
         )
         return withTimeoutOrNull(VIDEO_START_TIMEOUT_MS) { opened.await() } ?: run {
+            onTimeout()
             opened.timeout()
             opened.await()
         }
@@ -306,8 +311,8 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
         val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
         val outcome = CompletableDeferred<CameraCaptureOutcome>()
         val completed = AtomicBoolean(false)
-        var camera: CameraDevice? = null
         var session: CameraCaptureSession? = null
+        val lifecycle = CameraOpenLifecycle<CameraDevice>(close = { it.close() }, quit = { thread.quitSafely() })
 
         fun complete(value: CameraCaptureOutcome) {
             if (completed.compareAndSet(false, true)) outcome.complete(value)
@@ -343,17 +348,19 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
                 cameraId,
                 object : CameraDevice.StateCallback() {
                     override fun onOpened(device: CameraDevice) {
-                        camera = device
+                        if (!lifecycle.opened(device)) return
                         configureCapture(device, reader, handler, { complete(it) }, { session = it })
                     }
 
                     override fun onDisconnected(device: CameraDevice) {
                         device.close()
+                        lifecycle.failed()
                         complete(CameraCaptureOutcome.DeviceBusy)
                     }
 
                     override fun onError(device: CameraDevice, error: Int) {
                         device.close()
+                        lifecycle.failed()
                         complete(error.toCaptureOutcome())
                     }
                 },
@@ -361,16 +368,19 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
             )
             return withTimeoutOrNull(10_000) { outcome.await() } ?: CameraCaptureOutcome.TimedOut
         } catch (_: SecurityException) {
+            lifecycle.failed()
             return CameraCaptureOutcome.PermissionRequired
         } catch (error: CameraAccessException) {
+            lifecycle.failed()
             return error.toCaptureOutcome()
         } catch (_: IllegalArgumentException) {
+            lifecycle.failed()
             return CameraCaptureOutcome.NotFound
         } finally {
             session?.close()
-            camera?.close()
             reader.close()
-            thread.quitSafely()
+            // Closes an open device and quits the thread, or defers both until a late open arrives.
+            lifecycle.finish()
         }
     }
 
@@ -502,3 +512,40 @@ internal fun CameraAccessException.toOperationOutcome(): CameraOperationOutcome 
     CameraAccessException.CAMERA_DISABLED -> CameraOperationOutcome.OsRestricted
     else -> CameraOperationOutcome.Failed
 }
+
+/**
+ * Pairs a camera device with its handler thread. If the caller gives up (timeout) before the
+ * system answers openCamera, the thread stays alive so a late onOpened can still close the device.
+ */
+internal class CameraOpenLifecycle<T>(private val close: (T) -> Unit, private val quit: () -> Unit) {
+    private var device: T? = null
+    private var resolved = false
+    private var finished = false
+    private var quitDone = false
+
+    /** Returns false when the caller already finished; the late device is closed immediately. */
+    @Synchronized fun opened(value: T): Boolean {
+        resolved = true
+        if (finished) { close(value); quitOnce(); return false }
+        device = value
+        return true
+    }
+
+    @Synchronized fun failed() {
+        resolved = true
+        if (finished) quitOnce()
+    }
+
+    @Synchronized fun finish() {
+        if (finished) return
+        finished = true
+        device?.let(close)
+        device = null
+        if (resolved) quitOnce()
+    }
+
+    private fun quitOnce() { if (!quitDone) { quitDone = true; quit() } }
+}
+
+/** A clip that auto-stopped at its limit but was never collected is deleted, not orphaned. */
+internal fun VideoClip.discardUncollected() { file.delete() }

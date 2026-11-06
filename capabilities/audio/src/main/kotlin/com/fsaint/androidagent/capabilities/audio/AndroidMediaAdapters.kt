@@ -19,27 +19,56 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class AndroidMicrophoneAdapter(context: Context) : MicrophoneAdapter {
-    private val appContext = context.applicationContext
+/** The slice of [AudioRecord] the microphone adapter uses; a seam for lifecycle tests. */
+internal interface RecorderPort {
+    val initialized: Boolean
+    val recording: Boolean
+    fun startRecording()
+    fun read(buffer: ShortArray): Int
+    fun stop()
+    fun release()
+}
+
+private class AudioRecordPort(private val recorder: AudioRecord) : RecorderPort {
+    override val initialized get() = recorder.state == AudioRecord.STATE_INITIALIZED
+    override val recording get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
+    override fun startRecording() = recorder.startRecording()
+    override fun read(buffer: ShortArray) = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+    override fun stop() = recorder.stop()
+    override fun release() = recorder.release()
+}
+
+class AndroidMicrophoneAdapter internal constructor(
+    private val permissionGranted: () -> Boolean,
+    private val hasMicrophone: () -> Boolean,
+    private val createRecorder: (Int) -> RecorderPort,
+) : MicrophoneAdapter {
+    constructor(context: Context) : this(
+        permissionGranted = { context.applicationContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
+        hasMicrophone = { context.applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) },
+        createRecorder = { rate -> AudioRecordPort(createAudioRecord(rate)) },
+    )
+
     private val lock = Any()
     @Volatile private var session: RecordingSession? = null
 
-    override fun permission(): MicrophonePermission = if (
-        appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    ) {
-        MicrophonePermission.GRANTED
-    } else {
-        MicrophonePermission.DENIED
-    }
+    override fun permission(): MicrophonePermission = if (permissionGranted()) MicrophonePermission.GRANTED else MicrophonePermission.DENIED
 
-    override fun supported(): Boolean =
-        appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
+    override fun supported(): Boolean = hasMicrophone()
 
     override fun recording(): Boolean = session?.running?.get() == true
 
     override suspend fun start(request: MicrophoneStartRequest): MicrophoneOperationOutcome = withContext(Dispatchers.IO) {
         if (!supported()) return@withContext MicrophoneOperationOutcome.Unsupported
         if (permission() != MicrophonePermission.GRANTED) return@withContext MicrophoneOperationOutcome.PermissionRequired
+        val finished = synchronized(lock) {
+            val existing = session ?: return@synchronized null
+            // A session that hit its byte limit is finished; an uncollected clip is discarded.
+            if (existing.running.get()) return@withContext MicrophoneOperationOutcome.DeviceBusy
+            session = null
+            existing
+        }
+        finished?.let(::shutdown)
         synchronized(lock) {
             if (session != null) return@withContext MicrophoneOperationOutcome.DeviceBusy
             val recorder = try {
@@ -51,14 +80,14 @@ class AndroidMicrophoneAdapter(context: Context) : MicrophoneAdapter {
             } catch (_: UnsupportedOperationException) {
                 return@withContext MicrophoneOperationOutcome.Unsupported
             }
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            if (!recorder.initialized) {
                 recorder.release()
                 return@withContext MicrophoneOperationOutcome.DeviceBusy
             }
 
             try {
                 recorder.startRecording()
-                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                if (!recorder.recording) {
                     recorder.release()
                     return@withContext MicrophoneOperationOutcome.DeviceBusy
                 }
@@ -78,18 +107,8 @@ class AndroidMicrophoneAdapter(context: Context) : MicrophoneAdapter {
     }
 
     override suspend fun stop(): MicrophoneStopOutcome = withContext(Dispatchers.IO) {
-        val active = synchronized(lock) { session } ?: return@withContext MicrophoneStopOutcome.NotRecording
-        active.running.set(false)
-        try {
-            active.recorder.stop()
-        } catch (_: IllegalStateException) {
-            // A recorder that reached its byte bound may already have left recording state.
-        }
-        active.thread?.join(2_000)
-        active.recorder.release()
-        synchronized(lock) {
-            if (session === active) session = null
-        }
+        val active = synchronized(lock) { session?.also { session = null } } ?: return@withContext MicrophoneStopOutcome.NotRecording
+        shutdown(active)
         val bytes = synchronized(active.bytes) { active.bytes.toByteArray() }
         if (bytes.isEmpty()) {
             MicrophoneStopOutcome.Failed
@@ -100,36 +119,36 @@ class AndroidMicrophoneAdapter(context: Context) : MicrophoneAdapter {
         }
     }
 
+    /** Stops the recorder and releases it only once the capture thread can no longer read from it. */
+    private fun shutdown(active: RecordingSession) {
+        active.running.set(false)
+        stopQuietly(active.recorder)
+        active.thread?.join(2_000)
+        if (active.thread?.isAlive == true) {
+            stopQuietly(active.recorder)
+            active.thread?.join(2_000)
+        }
+        if (active.thread?.isAlive != true) active.recorder.release()
+    }
+
+    private fun stopQuietly(recorder: RecorderPort) {
+        try {
+            recorder.stop()
+        } catch (_: IllegalStateException) {
+            // Already stopped at its byte limit.
+        }
+    }
+
     override fun level(): MicrophoneLevelOutcome {
         val active = session ?: return MicrophoneLevelOutcome.NotRecording
         if (!active.running.get()) return MicrophoneLevelOutcome.NotRecording
         return MicrophoneLevelOutcome.Success(MicrophoneLevel(active.rmsDb))
     }
 
-    @SuppressLint("MissingPermission") // start() verifies the revocable permission and catches SecurityException.
-    private fun createRecorder(sampleRateHz: Int): AudioRecord {
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(sampleRateHz)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
-        val minimum = AudioRecord.getMinBufferSize(
-            sampleRateHz,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minimum <= 0) throw UnsupportedOperationException("Unsupported audio format")
-        return AudioRecord.Builder()
-            .setAudioSource(MediaRecorder.AudioSource.MIC)
-            .setAudioFormat(format)
-            .setBufferSizeInBytes(minimum * 2)
-            .build()
-    }
-
     private fun captureLoop(active: RecordingSession) {
         val buffer = ShortArray(2_048)
         while (active.running.get()) {
-            val read = active.recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+            val read = active.recorder.read(buffer)
             if (read <= 0) {
                 active.running.set(false)
                 break
@@ -153,11 +172,33 @@ class AndroidMicrophoneAdapter(context: Context) : MicrophoneAdapter {
                 }
             }
         }
+        // Turn the microphone off as soon as capture ends (limit reached or read failure).
+        stopQuietly(active.recorder)
     }
 }
 
+@SuppressLint("MissingPermission") // start() verifies the revocable permission and catches SecurityException.
+private fun createAudioRecord(sampleRateHz: Int): AudioRecord {
+    val format = AudioFormat.Builder()
+        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+        .setSampleRate(sampleRateHz)
+        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+        .build()
+    val minimum = AudioRecord.getMinBufferSize(
+        sampleRateHz,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+    )
+    if (minimum <= 0) throw UnsupportedOperationException("Unsupported audio format")
+    return AudioRecord.Builder()
+        .setAudioSource(MediaRecorder.AudioSource.MIC)
+        .setAudioFormat(format)
+        .setBufferSizeInBytes(minimum * 2)
+        .build()
+}
+
 private class RecordingSession(
-    val recorder: AudioRecord,
+    val recorder: RecorderPort,
     val sampleRateHz: Int,
     val maxBytes: Int,
 ) {

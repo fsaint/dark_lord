@@ -115,9 +115,9 @@ class BackgroundJobManager(
     private val lock = Any()
 
     init {
-        // A process death must never make media appear to have completed.
+        // A process death ends every in-flight job; nothing resumes it, so it must not look alive.
         stateStore.load().forEach { stored ->
-            val restored = if (stored.type in MEDIA_TYPES && stored.status in ACTIVE) stored.copy(status = BackgroundJobStatus.INTERRUPTED, updatedAtEpochMs = now(), error = "Process stopped before the job completed") else stored
+            val restored = if (stored.status in ACTIVE) stored.copy(status = BackgroundJobStatus.INTERRUPTED, updatedAtEpochMs = now(), error = "Process stopped before the job completed") else stored
             jobs[restored.id] = restored
             if (restored != stored) stateStore.save(restored)
         }
@@ -162,6 +162,8 @@ class BackgroundJobManager(
 
     suspend fun cancel(id: String?): ToolResult<Any> = id?.let(jobs::get)?.let { target ->
         runners[target.id]?.cancelAndJoin()
+        // The runner only stops the microphone on a graceful stop; a cancel must release it too.
+        if (target.type == "audio" && target.status in ACTIVE) withContext(NonCancellable) { microphone.stop() }
         val cancelled = (jobs[target.id] ?: target).copy(status = BackgroundJobStatus.CANCELLED, updatedAtEpochMs = now())
         update(cancelled)
         ToolResult(true, cancelled.toPayload(), verification = VerificationState.VERIFIED)
