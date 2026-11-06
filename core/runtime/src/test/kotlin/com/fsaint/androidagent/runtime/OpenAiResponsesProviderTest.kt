@@ -143,9 +143,9 @@ class OpenAiResponsesProviderTest {
             assertTrue(request.body.contains("device.battery"))
             OpenAiHttpResponse(200, "{\"tool\":\"device.battery\",\"arguments\":{}}")
         }
-        val provider = OpenAiResponsesProvider(OpenAiHttpClient(transport, StaticApiKey("sk-test")))
+        val client = OpenAiHttpClient(transport, StaticApiKey("sk-test"))
 
-        assertEquals(PlannedAction.Tool(com.fsaint.androidagent.model.ToolCall("device.battery")), provider.plan(session, event, context))
+        assertEquals(ConversationResponse.Tool(com.fsaint.androidagent.model.ToolCall("device.battery")), client.respond(ConversationRequest(session, event, context, "check battery")))
     }
 
     @Test
@@ -312,8 +312,8 @@ class OpenAiResponsesProviderTest {
 
     @Test
     fun rejectsInsecureOrOversizedResponsesWithoutLeakingKey() = runTest {
-        val provider = OpenAiResponsesProvider(OpenAiHttpClient(FakeTransport { OpenAiHttpResponse(200, "x".repeat(100)) }, StaticApiKey("sk-secret"), maxBodyBytes = 32))
-        val result = runCatching { provider.plan(session, event, context) }
+        val client = OpenAiHttpClient(FakeTransport { OpenAiHttpResponse(200, "x".repeat(100)) }, StaticApiKey("sk-secret"), maxBodyBytes = 4096)
+        val result = runCatching { client.respond(ConversationRequest(session, event, context, "check battery")) }
         assertTrue(result.exceptionOrNull() is OpenAiProviderException)
         assertTrue(result.exceptionOrNull()?.message?.contains("sk-secret") != true)
     }
@@ -321,12 +321,12 @@ class OpenAiResponsesProviderTest {
     @Test
     fun stripsWhitespaceBeforeSendingAuthorizationHeader() = runTest {
         var authorization = ""
-        val provider = OpenAiResponsesProvider(OpenAiHttpClient(FakeTransport {
+        val client = (OpenAiHttpClient(FakeTransport {
             authorization = it.authorization
             OpenAiHttpResponse(200, "{\"tool\":\"device.battery\"}")
         }, StaticApiKey("  sk-valid\r\nmalformed \t")))
 
-        provider.plan(session, event, context)
+        client.respond(ConversationRequest(session, event, context, "check battery"))
         assertEquals("Bearer sk-validmalformed", authorization)
     }
 

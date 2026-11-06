@@ -73,9 +73,7 @@ import com.fsaint.androidagent.policy.ScopedToolRouter
 import com.fsaint.androidagent.runtime.AgentRuntime
 import com.fsaint.androidagent.runtime.Escalation
 import com.fsaint.androidagent.runtime.EscalationService
-import com.fsaint.androidagent.runtime.LegacyModelProvider
-import com.fsaint.androidagent.runtime.PlannedAction
-import com.fsaint.androidagent.runtime.VerificationEngine
+import com.fsaint.androidagent.runtime.ConversationResult
 import com.fsaint.androidagent.runtime.ConversationHarness
 import com.fsaint.androidagent.runtime.ConversationImage
 import com.fsaint.androidagent.runtime.ConversationRequest
@@ -264,13 +262,17 @@ class DarkLordApplication : Application() {
             scope = applicationScope,
             eventSink = IdempotentTelegramInboundEventSink(
                 eventState = eventStore::deliveryState,
-                delegate = TelegramInboundEventSink { event, channel -> dispatchNow(event, channel) },
+                delegate = com.fsaint.androidagent.telegram.DurableAsyncTelegramSink(
+                    record = eventStore::enqueue,
+                    launch = { block -> runtimeCoordinator.launch(block) },
+                    dispatch = { event, channel -> dispatchNow(event, channel) },
+                ),
             ),
             checkpointStore = SharedPreferencesTelegramUpdateCheckpointStore(this),
         )
     }
     private val telegramUpdatesLifecycle by lazy { TelegramUpdatesLifecycle(telegramUpdates) }
-    private val runtimeCoordinator by lazy {
+    private val runtimeCoordinator: AgentRuntimeCoordinator by lazy {
         AgentRuntimeCoordinator(telegramUpdatesLifecycle, serviceOwnedRuntimeWork)
     }
     val modelSettings by lazy { ModelSettings(this) }
@@ -341,23 +343,11 @@ class DarkLordApplication : Application() {
         }
     }
     private val runtime by lazy {
-        AgentRuntime(
-            events = eventStore,
-            audit = auditStore,
-            planner = EscalateUntilConfigured,
-            contextBuilder = ScopedContextBuilder(
-                scopes = scopes,
-                memory = emptyMap(),
-                availableTools = agentTools.availableToolIds,
-                availableMcps = mcpCatalog,
-                availableSkills = skillCatalog,
-            ),
-            tools = agentTools,
-            verification = VerificationEngine(),
-            replies = replies,
-            escalations = escalationService,
-            conversationHarness = conversationHarness,
-        )
+        AgentRuntime(events = eventStore, audit = auditStore, replies = replies) { session, event ->
+            val owner = principals.owner() ?: error("No owner is configured")
+            val chat = chats.channelChat(owner.id, session.channel)
+            runChatTurn(chat.id, event.payload["body"] ?: event.payload["text"].orEmpty(), source = session.channel, requestId = event.id).response.orEmpty()
+        }
     }
     private val dispatcher by lazy {
         CommunicationsDispatcher(principals, scopes, runtime, telegramOwnerChatId = { telegramOwnerChat.read() }, phoneNumbers = phoneNumbers)
@@ -443,17 +433,8 @@ class DarkLordApplication : Application() {
         require(text.isNotBlank()) { "Message is required" }
         require(text.length <= 16_384) { "Message is too long" }
         val owner = principals.owner() ?: error("No owner is configured")
-        val now = System.currentTimeMillis()
-        val session = scopes.sessionFor(owner, "LOCAL_API")
-        val result = conversationHarness.run(
-            com.fsaint.androidagent.runtime.ConversationRequest(
-                session = session,
-                event = AgentEvent("local-api:$now", "local.chat", "local-api", now, mapOf("body" to text, "sender" to "local-api")),
-                context = ScopedContextBuilder(scopes, emptyMap(), agentTools.availableToolIds, mcpCatalog, skillCatalog).build(session),
-                userText = text,
-            ),
-        )
-        return LocalChatReply.from(result)
+        val chat = chats.channelChat(owner.id, "LOCAL_API")
+        return LocalChatReply.from(runChatTurn(chat.id, text, "LOCAL_API"))
     }
 
     /** Captures one owner-authorized foreground photo and asks the multimodal agent for next steps. */
@@ -503,7 +484,13 @@ class DarkLordApplication : Application() {
 
     suspend fun runChatMessage(chatId: String, text: String, source: String = "LOCAL_API",
         requestId: String = java.util.UUID.randomUUID().toString(), artifactId: String? = null,
-        selectedArtifactId: String? = null, expectedGeneration: Long? = null, preparedPhoto: Boolean = false): String = withContext(Dispatchers.IO) {
+        selectedArtifactId: String? = null, expectedGeneration: Long? = null, preparedPhoto: Boolean = false): String =
+        runChatTurn(chatId, text, source, requestId, artifactId, selectedArtifactId, expectedGeneration, preparedPhoto).response.orEmpty()
+
+    /** Every owner conversation (app chats, voice, photo, Telegram, SMS, local API) runs through here. */
+    private suspend fun runChatTurn(chatId: String, text: String, source: String = "LOCAL_API",
+        requestId: String = java.util.UUID.randomUUID().toString(), artifactId: String? = null,
+        selectedArtifactId: String? = null, expectedGeneration: Long? = null, preparedPhoto: Boolean = false): ConversationResult = withContext(Dispatchers.IO) {
         chatRecovery.await()
         val owner = principals.owner() ?: throw PhotoConversationFailure("Set up an owner in Dark Lord first.")
         val session = scopes.sessionFor(owner, source)
@@ -783,21 +770,3 @@ internal fun isNotificationListenerEnabled(packageName: String, enabledListeners
         ?.mapNotNull(ComponentName::unflattenFromString)
         ?.any { it.packageName == packageName }
         ?: false
-
-private object EscalateUntilConfigured : LegacyModelProvider {
-    override suspend fun plan(
-        session: com.fsaint.androidagent.model.ScopedAgentSession,
-        event: AgentEvent,
-        context: com.fsaint.androidagent.policy.AgentContext,
-    ): PlannedAction = PlannedAction.Escalate(
-        Escalation(
-            id = "escalation:${event.id}",
-            sessionId = session.id,
-            channel = session.channel,
-            recipient = event.source,
-            question = "A communications event needs owner review.",
-            reason = "No model provider is configured.",
-            proposedAction = "No action was taken.",
-        ),
-    )
-}

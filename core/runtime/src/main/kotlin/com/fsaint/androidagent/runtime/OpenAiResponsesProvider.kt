@@ -10,11 +10,6 @@ import kotlinx.coroutines.CancellationException
 import com.fsaint.androidagent.mcp.MCP_ARGUMENTS_KEY
 import com.fsaint.androidagent.mcp.canonicalMcpJson
 
-interface OpenAiResponsesTransport { suspend fun plan(session: ScopedAgentSession, event: AgentEvent, context: AgentContext): PlannedAction }
-class OpenAiResponsesProvider(private val transport: OpenAiResponsesTransport) : LegacyModelProvider {
-    override suspend fun plan(session: ScopedAgentSession, event: AgentEvent, context: AgentContext): PlannedAction = transport.plan(session, event, context)
-}
-
 private val AGENT_INSTRUCTIONS = """
 You are Dark Lord, an owner-controlled personal phone agent. Solve requests by composing the available capabilities rather than claiming a capability is unavailable. Route requests to the matching tool: Python computation/parsing/code always uses python_exec (never sms_reply or another unrelated tool); Wi-Fi scans use wifi_scan; photos use camera_capture; audio recording uses microphone_record; browser searches use browser_search with a query; use browser_open to read a specific HTTPS URL. Use phone tools for real-world actions and hardware access. Use Python for computation, parsing, transformation, orchestration, and repeatable workflows; Python reaches Android only through dark_lord.call_tool(name, arguments), never by assuming direct Android internals. Python's dark_lord facade is already injected into the script namespace: do not import dark_lord. dark_lord.artifact_create(data_bytes, mime_type) returns an artifact id; use io.BytesIO for Pillow/openpyxl outputs and pass buffer.getvalue(), then print the returned id. Print computed answers; bare expressions and assigned variables are not returned. On a Python error, correct the code using the returned error type and message; a script error does not prove the capability is unavailable. Never invent artifact ids. Use artifacts as the handoff format for photos, recordings, documents, and other binary or large outputs: create or obtain an artifact, then pass its artifactId to the appropriate delivery tool. For a completed short video, use jobs.start with type video and durationMs 2000, then check jobs.status for a terminal result and artifact. Starting a recording or job is not completion: when the user wants the completed output, inspect the final result before replying. When the user only asks to start background work, report its actual started state. Do not promise future follow-up unless a mechanism has actually been scheduled. For multi-step tasks, inspect or capture first, transform with Python when useful, then deliver the resulting artifact through the current channel. Keep API keys and other secrets out of scripts, tool arguments, and replies. Check each tool result before continuing, recover from errors when possible, and report the actual limitation when recovery fails. When a tool returns success=true, use that result to answer or continue and do not repeat the same call unless the user explicitly asks for another attempt. Do not invent tool results or ask for identifiers already supplied by the current channel. Follow the scope and authorization enforced by the phone even when the owner requests broad access.
 """.trimIndent()
@@ -35,13 +30,7 @@ class OpenAiHttpClient(
     private val endpoint: String = "https://api.openai.com/v1/responses",
     private val timeoutMillis: Long = 90_000,
     private val maxBodyBytes: Int = 16 * 1024 * 1024,
-) : OpenAiResponsesTransport, ConversationModel {
-    override suspend fun plan(session: ScopedAgentSession, event: AgentEvent, context: AgentContext): PlannedAction {
-        if (!endpoint.startsWith("https://") || timeoutMillis !in 1..120_000) throw OpenAiProviderException(com.fsaint.androidagent.model.ToolError.NETWORK_ERROR)
-        val body = requestBody(event, context, session.channel)
-        return parsePlan(request(body))
-    }
-
+) : ConversationModel {
     override suspend fun respond(request: ConversationRequest): ConversationResponse {
         val body = requestBody(request.event, request.context, request.session.channel, request.userText, request.transcript, request.image, request.priorMessages, request.chatImages, request.historyNotice, request.groundingNotice, request.allowTools)
         return parseConversation(request(body), request.context)
@@ -80,11 +69,6 @@ class OpenAiHttpClient(
         val message = (error["message"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val requested = model()
         return requested.takeIf { code == "model_not_found" || ("model" in message.lowercase() && requested in message) }
-    }
-
-    private fun parsePlan(response: String): PlannedAction {
-        val tool = field(response, "tool") ?: field(response, "name") ?: throw OpenAiProviderException(com.fsaint.androidagent.model.ToolError.NOT_FOUND)
-        return PlannedAction.Tool(com.fsaint.androidagent.model.ToolCall(tool))
     }
 
     private fun parseConversation(response: String, context: AgentContext): ConversationResponse {

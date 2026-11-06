@@ -11,7 +11,7 @@ class ChatTurnCoordinator(
     private val release: suspend (Pair<String, String>) -> Unit,
     private val runModel: suspend (ConversationRequest) -> ConversationResult,
 ) {
-    suspend fun run(request: ConversationRequest, chatId: String, artifactId: String? = null, selectedArtifactId: String? = null, preparedPhoto: Boolean = false, current: () -> Boolean = { true }): String {
+    suspend fun run(request: ConversationRequest, chatId: String, artifactId: String? = null, selectedArtifactId: String? = null, preparedPhoto: Boolean = false, current: () -> Boolean = { true }): ConversationResult {
         val ownerId = request.session.principalId
         val id = request.event.id
         fun checkCurrent() { if (!current()) throw CancellationException("Interaction superseded") }
@@ -19,7 +19,7 @@ class ChatTurnCoordinator(
         val previous = store.messages(ownerId, chatId)
         store.request(ownerId, id)?.let {
             require(it.chatId == chatId) { "Request belongs to another chat" }
-            if (!preparedPhoto) return previous.firstOrNull { message -> message.requestId == id && message.role == "assistant" }?.text ?: "That request has already been handled."
+            if (!preparedPhoto) return replayed(previous.firstOrNull { message -> message.requestId == id && message.role == "assistant" }?.text ?: "That request has already been handled.")
         }
         // Validate selection before adding input. Newly captured images are attached by trusted app code.
         ChatContext.select(previous, selectedArtifactId)
@@ -37,7 +37,7 @@ class ChatTurnCoordinator(
         if (!began) {
             val saved = store.messages(ownerId, chatId)
             if (artifactId != null && saved.none { it.requestId == id && it.artifactId == artifactId }) withContext(NonCancellable) { release(artifactId to id) }
-            return saved.firstOrNull { it.requestId == id && it.role == "assistant" }?.text ?: "That request has already been handled."
+            return replayed(saved.firstOrNull { it.requestId == id && it.role == "assistant" }?.text ?: "That request has already been handled.")
         }
         try {
             currentCoroutineContext().ensureActive()
@@ -86,7 +86,7 @@ class ChatTurnCoordinator(
             checkCurrent()
             val text = result.response?.takeIf { it.isNotBlank() } ?: error("Empty model answer")
             withContext(NonCancellable) { store.finish(ownerId, id, text, "COMPLETE") }
-            return text
+            return result.copy(response = text)
         } catch (error: Exception) {
             val state = if (error is CancellationException && error !is TimeoutCancellationException) "INTERRUPTED" else "FAILED"
             withContext(NonCancellable) {
@@ -95,6 +95,8 @@ class ChatTurnCoordinator(
             throw error
         }
     }
+
+    private fun replayed(text: String) = ConversationResult(text, ConversationTranscript(), 0, emptyList(), ConversationStopReason.FINAL_RESPONSE)
 
     private fun failureText(error: Exception): String {
         val detail = (error as? OpenAiProviderException)?.detail

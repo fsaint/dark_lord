@@ -26,6 +26,8 @@ data class ChatContext(val messages: List<PriorMessage>, val artifactIds: List<S
 interface ChatStore {
     suspend fun outside(ownerId: String): Chat
     suspend fun newOutside(ownerId: String): Chat
+    /** The single persistent chat that holds one channel's owner conversation (Telegram, SMS, local API). */
+    suspend fun channelChat(ownerId: String, channel: String): Chat
     suspend fun create(ownerId: String, title: String): Chat
     suspend fun rename(ownerId: String, chatId: String, title: String)
     suspend fun list(ownerId: String): List<Chat>

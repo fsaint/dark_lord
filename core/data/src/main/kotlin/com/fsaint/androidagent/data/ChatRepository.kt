@@ -66,6 +66,12 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
         dao.outside(ownerId)?.let { require(dao.active(it) == 0) { "Stop the current chat first" }; dao.archive(it) }
         createLocked(ownerId, "Outside chat").also { dao.setOutside(OutsideChatEntity(ownerId, it.id)) }.model(true)
     }
+    override suspend fun channelChat(ownerId: String, channel: String): Chat = database.withTransaction {
+        require(ownerId.isNotBlank() && channel.isNotBlank())
+        val id = "channel:$ownerId:${channel.lowercase()}"
+        (dao.chat(id) ?: ChatEntity(id, ownerId, CHANNEL_TITLES[channel.uppercase()] ?: channel, clock(), clock(), false).also { dao.insertChat(it) })
+            .also { require(it.ownerId == ownerId) { "Chat unavailable" } }.model()
+    }
     override suspend fun create(ownerId: String, title: String): Chat = database.withTransaction { createLocked(ownerId, title).model() }
     override suspend fun rename(ownerId: String, chatId: String, title: String) = database.withTransaction {
         owned(ownerId, chatId)
@@ -145,3 +151,5 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
     }
     suspend fun attachmentReferences(): Map<String, Set<String>> = dao.attachmentReferences().groupBy { it.artifactId }.mapValues { (_, refs) -> refs.map { "chat:${it.requestId}" }.toSet() }
 }
+
+private val CHANNEL_TITLES = mapOf("TELEGRAM" to "Telegram", "SMS" to "SMS", "LOCAL_API" to "Local API")

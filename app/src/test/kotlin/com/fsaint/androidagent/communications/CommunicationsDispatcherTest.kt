@@ -3,19 +3,13 @@ package com.fsaint.androidagent.communications
 import com.fsaint.androidagent.model.AgentEvent
 import com.fsaint.androidagent.model.PrincipalRole
 import com.fsaint.androidagent.model.ScopedAgentSession
-import com.fsaint.androidagent.policy.AgentContext
 import com.fsaint.androidagent.policy.Principal
 import com.fsaint.androidagent.policy.PrincipalDirectory
 import com.fsaint.androidagent.policy.ScopeRegistry
-import com.fsaint.androidagent.policy.ScopedContextBuilder
-import com.fsaint.androidagent.policy.ScopedToolRouter
 import com.fsaint.androidagent.runtime.AgentRuntime
 import com.fsaint.androidagent.runtime.AuditStore
 import com.fsaint.androidagent.runtime.EventStore
-import com.fsaint.androidagent.runtime.LegacyModelProvider
-import com.fsaint.androidagent.runtime.PlannedAction
 import com.fsaint.androidagent.runtime.ReplySender
-import com.fsaint.androidagent.runtime.VerificationEngine
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -25,15 +19,7 @@ class CommunicationsDispatcherTest {
     fun unknownSmsDispatchesAnUnknownScopedSession() = runTest {
         val planner = RecordingPlanner()
         val scopes = ScopeRegistry()
-        val runtime = AgentRuntime(
-            events = NoOpEventStore,
-            audit = NoOpAuditStore,
-            planner = planner,
-            contextBuilder = ScopedContextBuilder(scopes, emptyMap()),
-            tools = ScopedToolRouter(emptyMap(), scopes),
-            verification = VerificationEngine(),
-            replies = NoOpReplySender,
-        )
+        val runtime = AgentRuntime(NoOpEventStore, planner, NoOpReplySender) { _, _ -> "" }
         val dispatcher = CommunicationsDispatcher(EmptyPrincipalDirectory, scopes, runtime) { source -> source }
         val event = AgentEvent("1", "sms.received", "+14155550199", 1, mapOf("sender" to "+14155550199"))
 
@@ -47,15 +33,7 @@ class CommunicationsDispatcherTest {
     fun formattedUnknownNumbersShareTheSameNormalizedSession() = runTest {
         val planner = RecordingPlanner()
         val scopes = ScopeRegistry()
-        val runtime = AgentRuntime(
-            events = NoOpEventStore,
-            audit = NoOpAuditStore,
-            planner = planner,
-            contextBuilder = ScopedContextBuilder(scopes, emptyMap()),
-            tools = ScopedToolRouter(emptyMap(), scopes),
-            verification = VerificationEngine(),
-            replies = NoOpReplySender,
-        )
+        val runtime = AgentRuntime(NoOpEventStore, planner, NoOpReplySender) { _, _ -> "" }
         val dispatcher = CommunicationsDispatcher(EmptyPrincipalDirectory, scopes, runtime) { source ->
             when (source) {
                 "(415) 555-0199", "+1 415 555 0199" -> "+14155550199"
@@ -112,15 +90,7 @@ class CommunicationsDispatcherTest {
         assertEquals(PrincipalRole.KNOWN, planner.session?.role)
     }
 
-    private fun runtimeFor(planner: RecordingPlanner, scopes: ScopeRegistry) = AgentRuntime(
-        events = NoOpEventStore,
-        audit = NoOpAuditStore,
-        planner = planner,
-        contextBuilder = ScopedContextBuilder(scopes, emptyMap()),
-        tools = ScopedToolRouter(emptyMap(), scopes),
-        verification = VerificationEngine(),
-        replies = NoOpReplySender,
-    )
+    private fun runtimeFor(planner: RecordingPlanner, scopes: ScopeRegistry) = AgentRuntime(NoOpEventStore, planner, NoOpReplySender) { _, _ -> "" }
 }
 
 private object EmptyPrincipalDirectory : PrincipalDirectory {
@@ -141,14 +111,18 @@ private class SinglePrincipalDirectory(private val principal: Principal) : Princ
     override suspend fun removeKnown(e164: String): Boolean = false
 }
 
-private class RecordingPlanner : LegacyModelProvider {
+/** Non-owner sessions end at the audit log; rebuild the resolved session from each record. */
+private class RecordingPlanner : AuditStore {
     var session: ScopedAgentSession? = null
     val sessions = mutableListOf<ScopedAgentSession>()
 
-    override suspend fun plan(session: ScopedAgentSession, event: AgentEvent, context: AgentContext): PlannedAction {
-        this.session = session
-        sessions += session
-        return PlannedAction.Escalate(com.fsaint.androidagent.runtime.Escalation("escalation", session.id, session.channel, event.source, "", "", ""))
+    override suspend fun append(record: com.fsaint.androidagent.model.AuditRecord) {
+        val sessionId = requireNotNull(record.sessionId)
+        val scopeId = requireNotNull(record.scopeId)
+        val resolved = ScopedAgentSession(sessionId, requireNotNull(record.principalId), PrincipalRole.valueOf(scopeId.uppercase()),
+            scopeId, sessionId.substringAfterLast(':'), "", 0)
+        session = resolved
+        sessions += resolved
     }
 }
 

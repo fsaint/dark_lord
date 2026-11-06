@@ -103,6 +103,44 @@ class ChatTurnCoordinatorTest {
         } finally { db.close() }
     }
 
+    @Test fun ownerTelegramMessageUsesTelegramChatHistory() = runTest {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val store = ChatRepository(db)
+            val chat = store.channelChat("owner", "TELEGRAM")
+            assertEquals(chat.id, store.channelChat("owner", "TELEGRAM").id)
+            assertEquals("Telegram", chat.title)
+            val seen = mutableListOf<ConversationRequest>()
+            val turns = ChatTurnCoordinator(store, { null }, {}, {}, {
+                seen += it; ConversationResult("Hello Felipe", ConversationTranscript(), 1, emptyList(), ConversationStopReason.FINAL_RESPONSE)
+            })
+            turns.run(request("tg1", "my name is Felipe", "TELEGRAM"), chat.id)
+            val result = turns.run(request("tg2", "what is my name?", "TELEGRAM"), chat.id)
+            assertEquals("Hello Felipe", result.response)
+            assertEquals(listOf("my name is Felipe", "Hello Felipe"), seen.last().priorMessages.map { it.text })
+        } finally { db.close() }
+    }
+
+    // Real time: Room I/O plus a suspended turn would let virtual time fire the 240 s turn timeout.
+    @Test fun telegramTurnDoesNotSupersedeVoice() = runBlocking {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val store = ChatRepository(db)
+            val outside = store.outside("owner")
+            val telegram = store.channelChat("owner", "TELEGRAM")
+            val releaseVoice = CompletableDeferred<Unit>()
+            val turns = ChatTurnCoordinator(store, { null }, {}, {}, { req ->
+                if (req.session.channel == "VOICE") releaseVoice.await()
+                ConversationResult("answer ${req.userText}", ConversationTranscript(), 1, emptyList(), ConversationStopReason.FINAL_RESPONSE)
+            })
+            val voice = async(Dispatchers.Default) { turns.run(request("v1", "voice question", "VOICE"), outside.id) }
+            withTimeout(5_000) { while (store.request("owner", "v1")?.state != "RUNNING") delay(10) }
+            assertEquals("answer typed question", turns.run(request("tg3", "typed question", "TELEGRAM"), telegram.id).response)
+            releaseVoice.complete(Unit)
+            assertEquals("answer voice question", voice.await().response)
+        } finally { db.close() }
+    }
+
     private fun request(id: String, text: String, channel: String = "VOICE") = ConversationRequest(
         ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), channel),
         AgentEvent(id, "chat", "local", 0, emptyMap()), AgentContext(emptySet(), emptyMap()), text)
