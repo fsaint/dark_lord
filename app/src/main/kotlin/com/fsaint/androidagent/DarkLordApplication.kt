@@ -434,14 +434,11 @@ class DarkLordApplication : Application() {
         val owner = principals.owner() ?: error("No owner is configured")
         val now = System.currentTimeMillis()
         val session = scopes.sessionFor(owner, "LOCAL_API")
-        val requestedTools = if (text.lowercase().let { it.contains("python") || it.contains("code") || it.contains("calculate") || it.contains("parse json") || it.contains("yaml") || it.contains("qr") }) {
-            agentTools.availableToolIds.filter { it.startsWith("python.") || it.startsWith("artifact.") }.toSet()
-        } else agentTools.availableToolIds
         val result = conversationHarness.run(
             com.fsaint.androidagent.runtime.ConversationRequest(
                 session = session,
                 event = AgentEvent("local-api:$now", "local.chat", "local-api", now, mapOf("body" to text, "sender" to "local-api")),
-                context = ScopedContextBuilder(scopes, emptyMap(), requestedTools, mcpCatalog, skillCatalog).build(session),
+                context = ScopedContextBuilder(scopes, emptyMap(), agentTools.availableToolIds, mcpCatalog, skillCatalog).build(session),
                 userText = text,
             ),
         )

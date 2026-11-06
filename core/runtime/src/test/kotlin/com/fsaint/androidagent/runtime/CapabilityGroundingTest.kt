@@ -16,6 +16,7 @@ class CapabilityGroundingTest {
         override suspend fun prepare(session: ScopedAgentSession) = ConversationToolSnapshot(
             definitions = mapOf(
                 MCP_INVENTORY_TOOL to RemoteToolDefinition(MCP_INVENTORY_TOOL, "Inventory", """{"type":"object"}"""),
+                MCP_SEARCH_TOOL to RemoteToolDefinition(MCP_SEARCH_TOOL, "Search", """{"type":"object"}"""),
                 "mcp_accounts" to RemoteToolDefinition("mcp_accounts", "Mail server / list_accounts: Lists connected email accounts", """{"type":"object"}"""),
             ),
             execute = { call ->
@@ -24,6 +25,78 @@ class CapabilityGroundingTest {
                 else ToolResult(true, if (call.name == MCP_INVENTORY_TOOL) "Mail server READY; list_accounts available" else "One connected account", verification = VerificationState.VERIFIED)
             },
         )
+    }
+
+    @Test fun discoveryOnlyAccessVerifiedClaimIsCorrectedWithoutAutomaticAccountExecution() = runTest {
+        var calls = 0
+        val harness = ConversationHarness(object : ConversationModel {
+            override suspend fun respond(request: ConversationRequest): ConversationResponse {
+                calls++
+                return if (calls == 1) ConversationResponse.Tool(ToolCall(MCP_SEARCH_TOOL))
+                    else ConversationResponse.Final("Access to your email account has been verified.")
+            }
+        }, ScopedToolRouter(emptyMap()), extension = extension())
+        val result = harness.run(request)
+        assertEquals(3, calls)
+        assertEquals(listOf(MCP_SEARCH_TOOL), executions)
+        assertEquals(ConversationStopReason.CAPABILITY_UNVERIFIED, result.stopReason)
+        assertEquals(CapabilityGrounding.UNVERIFIED, result.response)
+    }
+
+    @Test fun successfulVerifiedRemoteProbeSupportsAccessClaim() = runTest {
+        val answers = ArrayDeque(listOf(
+            ConversationResponse.Tool(ToolCall(MCP_SEARCH_TOOL)),
+            ConversationResponse.Tool(ToolCall("mcp_accounts")),
+            ConversationResponse.Final("Access to your email account has been verified."),
+        ))
+        val harness = ConversationHarness(object : ConversationModel {
+            override suspend fun respond(request: ConversationRequest) = answers.removeFirst()
+        }, ScopedToolRouter(emptyMap()), extension = extension())
+        val result = harness.run(request)
+        assertEquals(ConversationStopReason.FINAL_RESPONSE, result.stopReason)
+        assertEquals("Access to your email account has been verified.", result.response)
+        assertEquals(listOf(MCP_SEARCH_TOOL, "mcp_accounts"), executions)
+    }
+
+    @Test fun failedRemoteProbeDoesNotSupportAnAccessVerifiedClaim() = runTest {
+        var calls = 0
+        val harness = ConversationHarness(object : ConversationModel {
+            override suspend fun respond(request: ConversationRequest): ConversationResponse = when (calls++) {
+                0 -> ConversationResponse.Tool(ToolCall(MCP_SEARCH_TOOL))
+                1 -> ConversationResponse.Tool(ToolCall("mcp_accounts"))
+                else -> ConversationResponse.Final("Access to your email account has been verified.")
+            }
+        }, ScopedToolRouter(emptyMap()), extension = extension(failAccount = true))
+        val result = harness.run(request)
+        assertEquals(ConversationStopReason.CAPABILITY_UNVERIFIED, result.stopReason)
+        assertEquals(listOf(MCP_SEARCH_TOOL, "mcp_accounts"), executions)
+        assertEquals(CapabilityGrounding.UNVERIFIED, result.response)
+    }
+
+    @Test fun honestUnverifiedAccessStatementDoesNotTriggerPositiveClaimGuard() {
+        assertFalse(CapabilityGrounding.unverifiedAccessClaim("I haven't verified access to your email account.", ConversationTranscript()))
+        assertFalse(CapabilityGrounding.unverifiedAccessClaim("Access to your email account is not verified.", ConversationTranscript()))
+    }
+
+    @Test fun inventoryOnlyNoCallableToolsClaimCannotBecomeAFinalCapabilityDenial() = runTest {
+        var modelCalls = 0
+        val harness = ConversationHarness(object : ConversationModel {
+            override suspend fun respond(request: ConversationRequest): ConversationResponse {
+                modelCalls++
+                return if (modelCalls == 1) ConversationResponse.Tool(ToolCall(MCP_INVENTORY_TOOL))
+                    else ConversationResponse.Final("It appears that there are currently no callable tools available for reading email among the connected services.")
+            }
+        }, ScopedToolRouter(emptyMap()), extension = extension())
+        val result = harness.run(request)
+        assertEquals(ConversationStopReason.CAPABILITY_UNVERIFIED, result.stopReason)
+        assertEquals(3, modelCalls)
+        assertEquals(listOf(MCP_INVENTORY_TOOL), executions)
+        assertFalse(result.response!!.contains("no callable tools"))
+        assertTrue(result.response!!.contains("haven't verified"))
+    }
+
+    @Test fun zeroLoadedDescriptionWithoutCapabilityDenialIsNotBlocked() {
+        assertFalse(CapabilityGrounding.unverifiedDenial("Zero tools are loaded; 34 tools were discovered. I will search them.", ConversationTranscript()))
     }
 
     @Test fun unverifiedEmailDenialIsCorrectedThroughInventoryThenActualAccountTool() = runTest {

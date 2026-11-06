@@ -25,8 +25,29 @@ class McpInventoryTest {
         assertEquals("READY", servers.getValue("Office").getValue("status").jsonPrimitive.content)
         assertEquals(1, servers.getValue("Office").getValue("toolCount").jsonPrimitive.int)
         assertEquals("AUTH_REQUIRED", servers.getValue("Protected").getValue("status").jsonPrimitive.content)
-        assertEquals("whoami", payload.getValue("tools").jsonArray.single().jsonObject.getValue("name").jsonPrimitive.content)
+        assertEquals(1, payload.getValue("discoveredToolCount").jsonPrimitive.int)
+        assertEquals(0, payload.getValue("callableToolCount").jsonPrimitive.int)
+        assertEquals(1, payload.getValue("deferredToolCount").jsonPrimitive.int)
+        assertEquals(MCP_SEARCH_TOOL, payload.getValue("nextTool").jsonPrimitive.content)
+        assertTrue(payload.getValue("tools").jsonArray.isEmpty())
         assertFalse(result.payload.toString().contains("private-path"))
+
+        val search = prepared.execute(ToolCall(MCP_SEARCH_TOOL, mapOf(MCP_ARGUMENTS_KEY to """{"query":"whoami"}""")))
+        assertTrue(search.success)
+        val match = Json.parseToJsonElement(search.payload.toString()).jsonObject.getValue("matches").jsonArray.single().jsonObject
+        val alias = match.getValue("alias").jsonPrimitive.content
+        assertTrue(match.getValue("loaded").jsonPrimitive.boolean)
+        assertTrue(alias in prepared.refreshDefinitions!!.invoke(128))
+        val loadedResult = prepared.execute(ToolCall(MCP_INVENTORY_TOOL))
+        assertTrue(loadedResult.success)
+        val loaded = Json.parseToJsonElement(loadedResult.payload.toString()).jsonObject
+        assertEquals(1, loaded.getValue("discoveredToolCount").jsonPrimitive.int)
+        assertEquals(1, loaded.getValue("callableToolCount").jsonPrimitive.int)
+        val callable = loaded.getValue("tools").jsonArray.single().jsonObject
+        assertEquals("whoami", callable.getValue("name").jsonPrimitive.content)
+        assertEquals(alias, callable.getValue("alias").jsonPrimitive.content)
+        assertTrue(callable.getValue("callable").jsonPrimitive.boolean)
+        assertFalse(loadedResult.payload.toString().contains("private-path"))
     }
 
     @Test fun deniedInventoryDoesNotContactOrRevealSavedServers() = runTest {

@@ -25,6 +25,7 @@ data class ConversationRequest(
     val historyNotice: String = "",
     val onToolResult: (suspend (Int, ToolCall, ToolResult<Any>) -> Unit)? = null,
     val groundingNotice: String = "",
+    val allowTools: Boolean = true,
 )
 
 /** A bounded image captured or selected by an explicit foreground user action. */
@@ -40,13 +41,13 @@ data class ConversationImage(
 }
 
 sealed interface ConversationResponse {
-    data class Tool(val call: ToolCall) : ConversationResponse
+    data class Tool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null) : ConversationResponse
     data class Final(val text: String) : ConversationResponse
 }
 
 sealed interface ConversationTurn {
-    data class AssistantTool(val call: ToolCall) : ConversationTurn
-    data class ToolOutput(val call: ToolCall, val result: ToolResult<Any>) : ConversationTurn
+    data class AssistantTool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null) : ConversationTurn
+    data class ToolOutput(val call: ToolCall, val result: ToolResult<Any>, val callId: String? = null) : ConversationTurn
     data class AssistantFinal(val text: String) : ConversationTurn
 }
 
@@ -101,32 +102,57 @@ class ConversationHarness(
     }
 
     private suspend fun execute(original: ConversationRequest, starting: ConversationTranscript): ConversationResult {
+        val draftOnly = DRAFT_WORD.containsMatchIn(original.userText) && SEND_PROHIBITION.containsMatchIn(original.userText)
+        val phoneResources = original.context.resources.filterTo(linkedSetOf()) { !draftOnly || PhoneToolContracts.isReadOnly(it) }
+        val draftNotice = if (draftOnly) DRAFT_ONLY_GUIDANCE else ""
         val remote = try { extension?.prepare(original.session) ?: ConversationToolSnapshot() }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { ConversationToolSnapshot(inventory = listOf("MCP discovery unavailable. Phone tools remain available.")) }
-        val definitions = remote.definitions.entries.take((128 - original.context.resources.size).coerceAtLeast(0)).associate { it.toPair() }
-        val request = original.copy(context = original.context.copy(remoteTools = definitions,
-            mcpInventory = remote.inventory + if (definitions.size < remote.definitions.size) listOf("Some MCP tools were omitted to fit the model tool limit.") else emptyList()))
+        fun isReadOnlyTool(name: String): Boolean = if (name in PhoneToolContracts.ids) PhoneToolContracts.isReadOnly(name)
+            else name == MCP_SEARCH_TOOL || name == MCP_INVENTORY_TOOL || remote.isReadOnly(name)
+        val capacity = (128 - phoneResources.mapNotNull(PhoneToolContracts::definition).size).coerceAtLeast(0)
+        suspend fun currentDefinitions() = try {
+            (remote.refreshDefinitions?.invoke(capacity)
+                ?: remote.definitions.entries.take(capacity).associate { it.toPair() })
+                .filterKeys { !draftOnly || isReadOnlyTool(it) }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { emptyMap() }
+        // Search only changes the scoped local catalog. Restore it after a checkpoint without
+        // replaying remote actions or trusting definitions from a previous authorization state.
+        if (remote.refreshDefinitions != null) {
+            currentDefinitions()
+            starting.turns.filterIsInstance<ConversationTurn.ToolOutput>()
+                .filter { it.call.name == MCP_SEARCH_TOOL && it.result.success }
+                .forEach { output ->
+                    try { remote.execute(output.call) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { /* Fail closed; a later refresh supplies only current definitions. */ }
+                }
+        }
+        var definitions = currentDefinitions()
+        var request = original.copy(context = original.context.copy(resources = phoneResources, remoteTools = definitions, mcpInventory = remote.inventory))
         var transcript = starting
-        var groundingNotice = ""
+        var groundingNotice = listOf(original.groundingNotice, draftNotice).filter(String::isNotBlank).joinToString("\n")
         var correctedAccessDenial = false
         val calls = transcript.turns.filterIsInstance<ConversationTurn.AssistantTool>().map { it.call }.toMutableList()
         while (transcript.nextTurn < maxTurns) {
             currentCoroutineContext().ensureActive()
+            definitions = currentDefinitions()
+            request = request.copy(context = request.context.copy(remoteTools = definitions))
             var response = model.respond(request.copy(transcript = transcript, groundingNotice = groundingNotice,
                 priorMessages = if (correctedAccessDenial) CapabilityGrounding.correctionHistory(request.priorMessages) else request.priorMessages))
             currentCoroutineContext().ensureActive()
             if (response is ConversationResponse.Final && definitions.keys.any { it != MCP_INVENTORY_TOOL } &&
-                CapabilityGrounding.unverifiedDenial(response.text, transcript)) {
+                (CapabilityGrounding.unverifiedDenial(response.text, transcript) || CapabilityGrounding.unverifiedAccessClaim(response.text, transcript))) {
                 if (correctedAccessDenial) {
                     transcript = transcript.copy(turns = transcript.turns + ConversationTurn.AssistantFinal(CapabilityGrounding.UNVERIFIED), nextTurn = transcript.nextTurn + 1)
                     return ConversationResult(CapabilityGrounding.UNVERIFIED, transcript, transcript.nextTurn, calls, ConversationStopReason.CAPABILITY_UNVERIFIED)
                 }
                 correctedAccessDenial = true
-                groundingNotice = CapabilityGrounding.CORRECTION
+                groundingNotice = listOf(groundingNotice, CapabilityGrounding.CORRECTION).filter(String::isNotBlank).joinToString("\n")
                 // Only app-backed read-only inventory is automatic. All task actions still require
                 // model selection, the original user request, and the existing scope/effect checks.
-                if (MCP_INVENTORY_TOOL in definitions && transcript.turns.filterIsInstance<ConversationTurn.ToolOutput>().none { it.call.name == MCP_INVENTORY_TOOL }) {
+                if (MCP_INVENTORY_TOOL in definitions && transcript.turns.filterIsInstance<ConversationTurn.ToolOutput>().none { it.call.name == MCP_INVENTORY_TOOL || it.call.name == MCP_SEARCH_TOOL }) {
                     response = ConversationResponse.Tool(ToolCall(MCP_INVENTORY_TOOL))
                 } else {
                     transcript = transcript.copy(nextTurn = transcript.nextTurn + 1)
@@ -142,27 +168,44 @@ class ConversationHarness(
                     return ConversationResult(response.text, transcript, transcript.nextTurn, calls, ConversationStopReason.FINAL_RESPONSE)
                 }
                 is ConversationResponse.Tool -> {
+                    if (draftOnly && !isReadOnlyTool(response.call.name)) {
+                        val blocked = ToolResult<Any>(false, payload = DRAFT_ONLY_GUIDANCE,
+                            error = com.fsaint.androidagent.model.ToolError.SCOPE_DENIED, recoverable = false)
+                        // Enforce the explicit request constraint before effects are reserved or any
+                        // handler runs, including script/job bridges and model-invented tool names.
+                        withContext(NonCancellable) { request.onToolResult?.invoke(transcript.nextTurn, response.call, blocked) }
+                        currentCoroutineContext().ensureActive()
+                        transcript = transcript.copy(turns = transcript.turns +
+                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) +
+                            ConversationTurn.ToolOutput(response.call, blocked, response.callId), nextTurn = transcript.nextTurn + 1)
+                        continue
+                    }
                     val priorResult = transcript.turns.asReversed()
                         .filterIsInstance<ConversationTurn.ToolOutput>()
                         .firstOrNull { it.call == response.call }
-                    if (priorResult != null && !priorResult.result.success) {
-                        val message = if (priorResult.result.success) {
-                            "I already completed ${response.call.name} with that request."
-                        } else {
-                            "I couldn't complete ${response.call.name}: ${priorResult.result.error?.name ?: "the tool reported an error"}."
-                        }
-                        transcript = transcript.copy(
-                            turns = transcript.turns + ConversationTurn.AssistantFinal(message),
-                            nextTurn = transcript.nextTurn + 1,
-                        )
-                        return ConversationResult(message, transcript, transcript.nextTurn, calls, ConversationStopReason.FINAL_RESPONSE)
+                    val failures = transcript.turns.filterIsInstance<ConversationTurn.ToolOutput>()
+                        .count { it.call == response.call && !it.result.success }
+                    if (priorResult != null && !priorResult.result.success &&
+                        (!priorResult.result.recoverable || failures >= 2 || !(PhoneToolContracts.isReadOnly(response.call.name) || remote.isReadOnly(response.call.name)))) {
+                        val blocked = ToolResult<Any>(false,
+                            payload = "This identical request cannot be retried safely or its retry budget is exhausted. Choose another approach or explain the observed failure.",
+                            error = priorResult.result.error, recoverable = false)
+                        transcript = transcript.copy(turns = transcript.turns +
+                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) +
+                            ConversationTurn.ToolOutput(response.call, blocked, response.callId), nextTurn = transcript.nextTurn + 1)
+                        continue
                     }
                     calls += response.call
                     currentCoroutineContext().ensureActive()
                     val executionCall = response.call.withConversationRecipient(request)
                     val turn = transcript.nextTurn
                     val result: ToolResult<Any> = when (val effect = toolEffects?.reserveToolEffect(request.event.id, executionCall, turn)) {
-                        is ToolEffectReservation.Completed -> effect.result
+                        is ToolEffectReservation.Completed -> {
+                            // Reload the scoped local catalog after a crash; never replay a remote action.
+                            if (executionCall.name == MCP_SEARCH_TOOL && executionCall.name in definitions && effect.result.success) {
+                                remote.execute(executionCall)
+                            } else effect.result
+                        }
                         ToolEffectReservation.Pending -> ToolResult<Any>(false, error = com.fsaint.androidagent.model.ToolError.FAILED, recoverable = true)
                         ToolEffectReservation.Reserved, null -> {
                             // A capability must not be able to abort the whole conversation.
@@ -191,22 +234,31 @@ class ConversationHarness(
                     withContext(NonCancellable) { request.onToolResult?.invoke(turn, executionCall, result) }
                     currentCoroutineContext().ensureActive()
                     transcript = transcript.copy(
-                        turns = transcript.turns + ConversationTurn.AssistantTool(response.call) + ConversationTurn.ToolOutput(response.call, result),
+                        turns = transcript.turns + ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) + ConversationTurn.ToolOutput(response.call, result, response.callId),
                         nextTurn = transcript.nextTurn + 1,
                     )
                 }
             }
         }
+        val summary = model.respond(request.copy(transcript = transcript, allowTools = false,
+            groundingNotice = "$groundingNotice\nThe action budget is exhausted. Use the recorded results to explain what completed and what remains. Do not claim unfinished work succeeded."))
+        val text = (summary as? ConversationResponse.Final)?.text
+            ?: "I couldn't complete the request within the tool-call limit. The last tool result may indicate what needs attention."
         return ConversationResult(
-            "I couldn't complete the request within the tool-call limit. The last tool result may indicate what needs attention.",
-            transcript,
-            transcript.nextTurn,
+            text,
+            transcript.copy(turns = transcript.turns + ConversationTurn.AssistantFinal(text), nextTurn = transcript.nextTurn + 1),
+            transcript.nextTurn + 1,
             calls,
             ConversationStopReason.TURN_LIMIT,
         )
     }
 
-    private companion object { const val MAX_TURNS = 8 }
+    private companion object {
+        const val MAX_TURNS = 8
+        val DRAFT_WORD = Regex("(?i)\\bdraft\\b")
+        val SEND_PROHIBITION = Regex("(?i)\\b(?:do\\s+not\\s+send|don['’]t\\s+send|without\\s+sending)\\b")
+        const val DRAFT_ONLY_GUIDANCE = "The user explicitly requested a draft without sending. Use read-only retrieval if needed and return the draft text in your final reply. Do not send messages, execute scripts or jobs, or perform other side effects."
+    }
 }
 
 private fun ToolCall.withConversationRecipient(request: ConversationRequest): ToolCall {

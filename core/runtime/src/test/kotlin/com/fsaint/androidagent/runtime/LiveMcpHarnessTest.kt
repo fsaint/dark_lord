@@ -36,13 +36,25 @@ class LiveMcpHarnessTest {
         val model = OpenAiHttpClient(object : OpenAiHttpTransport {
             override suspend fun execute(request: OpenAiHttpRequest): OpenAiHttpResponse {
                 val body = Json.parseToJsonElement(request.body).jsonObject
-                val tool = body["tools"]!!.jsonArray.map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content.startsWith("mcp_") && it["name"] != JsonPrimitive("mcp_inventory") }
+                val offered = body["tools"]!!.jsonArray.map { it.jsonObject }
+                assertTrue(offered.size <= 128)
+                assertTrue(offered.any { it["name"] == JsonPrimitive(MCP_SEARCH_TOOL) })
+                if (modelCalls++ == 0) {
+                    assertFalse(offered.any { it["description"]?.jsonPrimitive?.content?.contains("Look up items") == true })
+                    return OpenAiHttpResponse(200, """{"output":[{"type":"function_call","name":"tool_search","call_id":"search-1","arguments":"{\"query\":\"lookup\"}"}]}""")
+                }
+                val tool = offered.single { it["name"]!!.jsonPrimitive.content.startsWith("mcp_") && it["name"] != JsonPrimitive(MCP_INVENTORY_TOOL) }
                 assertEquals("integer", tool["parameters"]!!.jsonObject["properties"]!!.jsonObject["count"]!!.jsonObject["type"]!!.jsonPrimitive.content)
                 assertTrue(tool["description"]!!.jsonPrimitive.content.contains("My saved server"))
-                return if (modelCalls++ == 0) OpenAiHttpResponse(200, buildJsonObject {
-                    put("output", buildJsonArray { add(buildJsonObject { put("type", "function_call"); put("name", tool["name"]!!); put("arguments", args) }) })
+                val outputs = body["input"]!!.jsonArray.map { it.jsonObject }.filter { it["type"] == JsonPrimitive("function_call_output") }
+                assertTrue(outputs.any { it["call_id"] == JsonPrimitive("search-1") })
+                return if (modelCalls == 2) OpenAiHttpResponse(200, buildJsonObject {
+                    put("output", buildJsonArray { add(buildJsonObject { put("type", "function_call"); put("name", tool["name"]!!); put("call_id", "lookup-2"); put("arguments", args) }) })
                 }.toString()) else {
-                    assertTrue(request.body.contains("REMOTE_FIXTURE_RESULT"))
+                    val remoteOutput = outputs.single { it["call_id"] == JsonPrimitive("lookup-2") }
+                    val structured = Json.parseToJsonElement(remoteOutput["output"]!!.jsonPrimitive.content).jsonObject
+                    assertTrue(structured["success"]!!.jsonPrimitive.boolean)
+                    assertTrue(structured["payload"].toString().contains("REMOTE_FIXTURE_RESULT"))
                     OpenAiHttpResponse(200, """{"output_text":"The remote lookup worked."}""")
                 }
             }
@@ -51,6 +63,6 @@ class LiveMcpHarnessTest {
         val result = harness.run(ConversationRequest(owner, AgentEvent("test", "chat", "TELEGRAM", 0, emptyMap()), AgentContext(emptySet(), emptyMap()), "Look up items"))
         assertEquals(Json.parseToJsonElement(args).jsonObject, remoteArguments)
         assertEquals("The remote lookup worked.", result.response)
-        assertEquals(1, result.toolCalls.size)
+        assertEquals(2, result.toolCalls.size)
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.regex.Pattern
+import kotlinx.serialization.json.*
 
 data class PythonExecutionResult(val stdout: String, val savedScript: String? = null)
 
@@ -64,7 +65,10 @@ class PythonRuntime(
                     val payload = Python.getInstance().getModule("dark_lord").callAttr(
                         "execute", source, call.arguments["arguments"].orEmpty(), bridge,
                     ).toString()
-                    ToolResult(true, payload, verification = com.fsaint.androidagent.model.VerificationState.VERIFIED)
+                    val decorated = bridge.executionPayload(payload)
+                    val failed = Json.parseToJsonElement(decorated).jsonObject["error"] != null
+                    ToolResult(!failed, decorated, error = if (failed) ToolError.FAILED else null,
+                        recoverable = failed, verification = if (failed) com.fsaint.androidagent.model.VerificationState.FAILED else com.fsaint.androidagent.model.VerificationState.VERIFIED)
                 }
             }
         } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
@@ -77,12 +81,14 @@ class PythonRuntime(
     private fun validName(value: String?): String? = value?.takeIf { NAME_PATTERN.matcher(it).matches() }
 
     private inner class Bridge(private val session: ScopedAgentSession) {
+        private val capture = PythonArtifactCapture(artifacts)
+        fun executionPayload(payload: String): String = capture.decorate(payload)
         fun callTool(name: String, arguments: Map<String, String>): Map<String, Any?> {
             val result = kotlinx.coroutines.runBlocking { executeTool(session, ToolCall(name, arguments)) }
             return mapOf("success" to result.success, "payload" to normalize(result.payload), "error" to result.error?.name, "recoverable" to result.recoverable)
         }
 
-        fun artifactCreate(data: ByteArray, mimeType: String): String = artifacts.store(data, mimeType).id
+        fun artifactCreate(data: ByteArray, mimeType: String): String = capture.create(data, mimeType)
         fun artifactRead(id: String): ByteArray = artifacts.read(id)?.second ?: throw IllegalArgumentException("artifact not found")
         fun artifactMetadata(id: String): Map<String, Any> = artifacts.metadata(id)?.toMap() ?: throw IllegalArgumentException("artifact not found")
 

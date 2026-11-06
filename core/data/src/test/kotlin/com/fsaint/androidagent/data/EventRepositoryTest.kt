@@ -120,4 +120,16 @@ class EventRepositoryTest {
             reopenedDatabase.close()
         }
     }
+
+    @Test fun completedEffectRetainsStructuredPayload() = runTest {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val repository = EventRepository(db.eventDao())
+            val call = ToolCall("device.battery")
+            repository.reserveToolEffect("structured", call)
+            repository.completeToolEffect("structured", call, result = ToolResult(true, mapOf("percent" to 72)))
+            val replay = repository.reserveToolEffect("structured", call) as ToolEffectReservation.Completed
+            assertEquals("{\"percent\":72}", com.fsaint.androidagent.runtime.toolPayloadJson(replay.result.payload).toString())
+        } finally { db.close() }
+    }
 }

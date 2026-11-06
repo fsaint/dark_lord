@@ -7,6 +7,22 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class LiveMcpClientTest {
+    @Test fun largePaginatedCatalogRetainsLateTools() = runTest {
+        val wire = CatalogWire(80, pages = 3)
+        val discovery = LiveMcpClient(wire).discover("https://example.test")
+        assertEquals(240, discovery.tools.size)
+        assertEquals("tool239", discovery.tools.last().name)
+        assertEquals(listOf(null, "1", "2"), wire.cursors)
+        assertTrue(discovery.notices.isEmpty())
+    }
+
+    @Test fun transportPageSafetyBoundReportsIncompleteDiscovery() = runTest {
+        val discovery = LiveMcpClient(CatalogWire(1, pages = 100)).discover("https://example.test")
+        assertTrue(discovery.tools.isNotEmpty())
+        assertTrue(discovery.tools.size < 100)
+        assertTrue(discovery.notices.any { it.contains("limited") && it.contains("pages") })
+    }
+
     @Test fun allSupportedVersionsAreNegotiated() = runTest {
         for (version in listOf("2025-11-25", "2025-06-18", "2025-03-26")) {
             val wire = FixtureWire(version = version)
@@ -148,4 +164,26 @@ internal class FixtureWire(val status: Int = 200, val version: String = "2025-06
         onMessage(buildJsonObject { put("jsonrpc", "2.0"); put("id", if (wrongId) JsonPrimitive(-99) else request.body["id"]!!); put("result", Json.parseToJsonElement(result)) })
         return McpStreamResponse(200, mapOf("MCP-Session-Id" to "session-1"))
     }
+}
+
+internal class CatalogWire(private val pageSize: Int, private val pages: Int = 1) : McpStreamTransport {
+    private val fixture = FixtureWire()
+    val cursors = mutableListOf<String?>()
+    override suspend fun exchange(request: McpExchangeRequest, onMessage: suspend (JsonObject) -> Boolean): McpStreamResponse =
+        fixture.exchange(request) { message ->
+            if (request.body["method"] == JsonPrimitive("tools/list")) {
+                val cursor = request.body["params"]!!.jsonObject["cursor"]?.jsonPrimitive?.content
+                cursors += cursor
+                val page = cursor?.toInt() ?: 0
+                val result = buildJsonObject {
+                    put("tools", buildJsonArray { repeat(pageSize) { index -> add(buildJsonObject {
+                        put("name", "tool${page * pageSize + index}")
+                        put("description", "Purpose ${page * pageSize + index}")
+                        put("inputSchema", buildJsonObject { put("type", "object") })
+                    }) } })
+                    if (page + 1 < pages) put("nextCursor", "${page + 1}")
+                }
+                onMessage(JsonObject(message + ("result" to result)))
+            } else onMessage(message)
+        }
 }

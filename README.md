@@ -27,13 +27,15 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - Owner provisioning, principal management, capability permission flows, Device Owner support, reboot recovery, scheduling, audit records, and bounded diagnostics.
 - Visible `specialUse` foreground runtime service for user-authorized Telegram polling and queued work, with persistent Stop/Restart notification actions and boot/process recovery only while runtime notifications are enabled.
 - Owner sessions can use camera, microphone, and screen tools from remote channels when the corresponding Android permissions are granted; non-owner background sessions remain restricted.
-- OpenAI Responses API conversational harness with model-selected tools, an eight-turn safety budget, one final SMS/voice response, and resumable Room-backed checkpoints.
+- OpenAI Responses API conversational harness with explicit contracts for all 57 registered phone tools, native structured tool history, bounded recovery for failed reads, eight action rounds plus a tool-disabled final response, and resumable Room-backed checkpoints.
+- HTTPS browser search and navigation with query URLs, validated redirects, and bounded response sizes and timeouts.
 - Embedded Chaquopy Python 3.11 runtime for owner-authored one-shot and persistent scripts, with `dark_lord.call_tool(...)` bindings to the same scoped phone tools and artifact APIs used by the agent.
 - Unified owner-scoped background jobs for work that outlives a chat turn: `jobs.start`, `jobs.status`, `jobs.list`, `jobs.stop`, and `jobs.cancel`. Audio jobs can be started and stopped independently and produce bounded WAV artifacts; Python and sensor/radio logging jobs run under the same lifecycle, while unsupported media types report a truthful failure instead of pretending to complete.
 - Background job records survive process recreation as interrupted records, exclusive audio/video resources are guarded against overlap, and artifact results are returned as opaque IDs suitable for Telegram/local API delivery.
 - Owner-only OpenAI API-key setup stored in Android Keystore; credentials are excluded from diagnostics, messages, and audit output.
 - Live no-auth HTTPS Streamable HTTP MCP: saved servers are initialized, their tools discovered, and authorized tools supplied to the shared conversational harness with typed arguments and real remote execution. One unavailable server does not disable phone tools.
-- App-backed `mcp_inventory` lets the agent report configured server status and available tools. The local chat API includes recorded tool outcomes so tests can verify execution independently of the model's reply.
+- App-backed `mcp_inventory` reports configured servers and distinguishes discovered tools from loaded tools. `tool_search` searches the full authorized catalog and loads matching definitions within the model's function limit.
+- The local chat API records execution and sanitized output/artifact evidence. Its device suite distinguishes verified results, expected unavailable capabilities, explanations requiring review, and failures; a fluent reply alone cannot pass an execution test.
 - Owner-facing MCP settings with connection status, discovered tool names/counts, last-check time, Refresh, and Remove. OAuth metadata is retained, but authenticated connections are not implemented in this release. Inbound MCP remains a protocol foundation, not a running listener.
 - Declarative skill manifests, validation, installation lifecycle, versioning, rollback, and scoped skill access.
 - Release signing, APK checksums, sideloading instructions, automated JVM/app tests, lint, and connected-device acceptance tests.
@@ -45,6 +47,7 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - [Connect an MCP server](docs/getting-started.md#add-an-mcp-server) — no-auth setup, discovery, access rules, and troubleshooting.
 - [Verify MCP through the phone API](docs/getting-started.md#verify-mcp-through-the-phone-api) — check inventory and an actual read-only remote tool call.
 - **[66-request local chat API device suite](docs/device-test/chat-api-50.md)** — exercise hardware, Python, artifacts, browser, MCP, skills, and background jobs through the development API.
+- [Harness effectiveness specification](docs/superpowers/specs/2026-09-13-harness-effectiveness-design.md) — tool contracts, deferred discovery, recovery, and evidence requirements.
 - **[Dark Lord device-testing skill](.agents/skills/dark-lord-device-testing/SKILL.md)** — reusable instructions for running and interpreting the 66-request phone API suite.
 
 - [Technical specification](SPEC.md)

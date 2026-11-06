@@ -144,5 +144,5 @@ class ArtifactStore(
         Files.move(temporary.toPath(), File(directory, "$id.meta").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
-    companion object { val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "application/pdf", "text/plain", "audio/mpeg", "audio/wav", "audio/mp4", "video/mp4", "video/webm") }
+    companion object { val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "audio/mpeg", "audio/wav", "audio/mp4", "video/mp4", "video/webm") }
 }

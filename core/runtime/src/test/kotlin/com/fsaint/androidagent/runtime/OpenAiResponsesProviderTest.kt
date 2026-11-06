@@ -13,6 +13,23 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.*
 
 class OpenAiResponsesProviderTest {
+    @Test fun fullPhoneCatalogAndConditionalRemoteSchemasUseResponsesCompatibleRoots() = runTest {
+        val remote = com.fsaint.androidagent.policy.RemoteToolDefinition("mcp_conditional", "Lookup by name or id",
+            """{"type":"object","properties":{"id":{"type":"integer"},"name":{"type":"string"}},"anyOf":[{"required":["id"]},{"required":["name"]}]}""")
+        val client = OpenAiHttpClient(FakeTransport { request ->
+            val tools = Json.parseToJsonElement(request.body).jsonObject.getValue("tools").jsonArray
+            assertEquals(PhoneToolContracts.ids.size + 1, tools.size)
+            tools.forEach { tool ->
+                val parameters = tool.jsonObject.getValue("parameters").jsonObject
+                assertEquals(JsonPrimitive("object"), parameters["type"])
+                assertTrue(parameters.keys.intersect(setOf("anyOf", "allOf", "oneOf", "enum", "const", "not")).isEmpty())
+            }
+            assertTrue(tools.last().jsonObject.getValue("description").jsonPrimitive.content.contains("anyOf"))
+            OpenAiHttpResponse(200, """{"output_text":"Ready"}""")
+        }, StaticApiKey("sk-test"))
+        client.respond(ConversationRequest(session, event,
+            AgentContext(PhoneToolContracts.ids, emptyMap(), remoteTools = mapOf(remote.name to remote)), "What can you do?"))
+    }
     @Test fun spokenChannelsReceiveBrevityGuidanceWithoutChangingTextChannelsOrTools() = runTest {
         val requests = mutableMapOf<String, JsonObject>()
         for (channel in listOf("VOICE", "CAPTURE", "LOCAL_API", "SMS", "TELEGRAM")) {
@@ -275,7 +292,7 @@ class OpenAiResponsesProviderTest {
             ), nextTurn = 1),
         ))
 
-        assertTrue(body.contains("Tool result for device.battery"), body)
+        assertTrue(body.contains("function_call_output"), body)
         assertTrue(body.contains("100%"), body)
     }
 

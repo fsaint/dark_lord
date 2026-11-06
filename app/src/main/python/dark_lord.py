@@ -29,6 +29,14 @@ def execute(source, arguments, bridge):
             arguments = {"value": arguments}
     output = io.StringIO()
     namespace = {"dark_lord": _Facade(bridge), "arguments": arguments or {}}
+    failure = None
     with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-        exec(source, namespace, namespace)
-    return json.dumps({"stdout": output.getvalue()[:65536]})
+        try:
+            exec(source, namespace, namespace)
+        except Exception as error:
+            # Give the model correction information without source listings or a traceback.
+            failure = {"type": type(error).__name__, "message": str(error)[:1024]}
+    result = {"stdout": output.getvalue()[:65536]}
+    if failure is not None:
+        result["error"] = failure
+    return json.dumps(result)

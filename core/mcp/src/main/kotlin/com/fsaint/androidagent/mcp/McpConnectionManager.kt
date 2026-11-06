@@ -53,31 +53,33 @@ class McpConnectionManager(
         }
     }
 
-    suspend fun snapshot(session: ScopedAgentSession): McpSnapshot {
+    /** Local snapshots revalidate authorization/configuration without retrying offline servers.
+     * Discovery TTL controls the next network discovery, not loaded tools in an active conversation.
+     */
+    suspend fun snapshot(session: ScopedAgentSession, discover: Boolean = true): McpSnapshot {
         val configs = configurations().filter { scopes.permits(session, ResourceType.MCP, it.id) }
-        val semaphore = Semaphore(4)
-        withTimeoutOrNull(20_000) {
-            supervisorScope { configs.map { config -> async { semaphore.withPermit { load(config) } } }.awaitAll() }
+        if (discover) {
+            val semaphore = Semaphore(4)
+            withTimeoutOrNull(20_000) {
+                supervisorScope { configs.map { config -> async { semaphore.withPermit { load(config) } } }.awaitAll() }
+            }
         }
         val tools = linkedMapOf<String, McpBinding>(); val inventory = mutableListOf<String>()
         val servers = mutableListOf<McpServerInventory>()
         val current = configurations().associateBy { it.id }
         for (config in configs) {
             if (current[config.id] != config || !scopes.permits(session, ResourceType.MCP, config.id)) continue
-            val cached = cache[config.id]?.takeIf { it.configuration == config && it.generation == generation(config.id) && clock() - it.at < 300_000 }
+            val cached = cache[config.id]?.takeIf { it.configuration == config && it.generation == generation(config.id) && (!discover || clock() - it.at < 300_000) }
             val status = state.value[config.id] ?: McpConnectionState()
             inventory += "${config.displayName.take(80)}: ${status.message}"
             servers += McpServerInventory(config.id, config.displayName.take(80), status.status, cached?.discovery?.tools?.size ?: 0, status.message)
             cached?.discovery?.tools?.forEach { tool ->
-                if (tools.size < 128) {
-                    val alias = alias(config.id, tool.name)
-                    val binding = McpBinding(config, tool, cached.generation)
-                    check(tools[alias] == null || tools[alias] == binding) { "MCP tool alias collision" }
-                    tools[alias] = binding
-                }
+                val alias = alias(config.id, tool.name)
+                val binding = McpBinding(config, tool, cached.generation)
+                check(tools[alias] == null || tools[alias] == binding) { "MCP tool alias collision" }
+                tools[alias] = binding
             }
         }
-        if (configs.sumOf { cache[it.id]?.discovery?.tools?.size ?: 0 } > 128) inventory += "Remote tool inventory limited to 128 tools."
         return McpSnapshot(tools, inventory, servers)
     }
 

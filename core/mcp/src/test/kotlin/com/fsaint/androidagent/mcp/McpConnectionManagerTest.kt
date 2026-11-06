@@ -12,6 +12,19 @@ class McpConnectionManagerTest {
     private val scopes = ScopeRegistry()
     private val owner = scopes.sessionFor(Principal("owner", null, PrincipalRole.OWNER), "LOCAL_API")
     private val guest = scopes.sessionFor(Principal("guest", null, PrincipalRole.UNKNOWN), "SMS")
+    @Test fun combinedCatalogRetainsToolsBeyondModelBudget() = runTest {
+        val manager = McpConnectionManager({ listOf(
+            McpConnection("one", "One", "https://one.test"),
+            McpConnection("two", "Two", "https://two.test"),
+            McpConnection("three", "Three", "https://three.test"),
+        ) }, scopes, LiveMcpClient(CatalogWire(60)))
+        val snapshot = manager.snapshot(owner)
+        assertEquals(180, snapshot.tools.size)
+        val late = snapshot.tools.entries.single { it.value.connection.id == "three" && it.value.tool.name == "tool59" }
+        assertTrue(manager.execute(owner, snapshot, ToolCall(late.key, mapOf(MCP_ARGUMENTS_KEY to "{}"))).success)
+        assertTrue(manager.snapshot(guest).tools.isEmpty())
+    }
+
     @Test fun malformedToolResultsNeverReportVerifiedSuccess() = runTest {
         for (body in listOf("{}", """{"content":"bad","isError":{}}""", """{"content":[],"isError":"false"}""", """{"content":[],"structuredContent":[]}""", """{"content":[{"type":"text"}]}""", """{"content":[{"type":"text","text":3}]}""")) {
             val fixture = FixtureWire()

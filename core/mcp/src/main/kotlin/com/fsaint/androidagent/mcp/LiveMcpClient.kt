@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.util.concurrent.atomic.AtomicLong
 
-data class LiveMcpTool(val name: String, val description: String, val inputSchema: JsonObject)
+data class LiveMcpTool(val name: String, val description: String, val inputSchema: JsonObject, val readOnly: Boolean = false)
 data class McpSession(val endpoint: String, val version: String, val id: String?, var toolsChanged: Boolean = false)
 data class McpDiscovery(val session: McpSession, val tools: List<LiveMcpTool>, val notices: List<String>)
 
@@ -30,7 +30,6 @@ class LiveMcpClient(private val transport: McpStreamTransport) {
             val (result, _) = rpc(url, session, "tools/list", buildJsonObject { cursor?.let { put("cursor", it) } })
             val list = result["tools"] as? JsonArray ?: throw McpFailure("UNSUPPORTED", "Invalid MCP tool list.")
             for (entry in list) {
-                if (tools.size == 64) { notices += "Tool catalog limited to 64 tools for this server."; return McpDiscovery(session, tools, notices) }
                 val obj = entry as? JsonObject ?: throw McpFailure("UNSUPPORTED", "Invalid MCP tool descriptor.")
                 val name = (obj["name"] as? JsonPrimitive)?.contentOrNull
                 val schema = obj["inputSchema"] as? JsonObject
@@ -39,7 +38,8 @@ class LiveMcpClient(private val transport: McpStreamTransport) {
                     continue
                 }
                 if (tools.any { it.name == name }) throw McpFailure("UNSUPPORTED", "Server returned duplicate tool names.")
-                tools += LiveMcpTool(name, (obj["description"] as? JsonPrimitive)?.contentOrNull.orEmpty().take(2048), schema)
+                tools += LiveMcpTool(name, (obj["description"] as? JsonPrimitive)?.contentOrNull.orEmpty().take(2048), schema,
+                    (obj["annotations"] as? JsonObject)?.get("readOnlyHint") == JsonPrimitive(true))
             }
             cursor = (result["nextCursor"] as? JsonPrimitive)?.contentOrNull
             if (cursor == null) return McpDiscovery(session, tools, notices.distinct())

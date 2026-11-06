@@ -20,6 +20,8 @@ import com.fsaint.androidagent.model.ToolCall
 import com.fsaint.androidagent.model.ToolError
 import com.fsaint.androidagent.model.ToolResult
 import java.nio.charset.StandardCharsets
+import com.fsaint.androidagent.runtime.toolPayloadJson
+import kotlinx.serialization.json.*
 
 class EventRepository(private val dao: EventDao) : EventStore {
     override suspend fun enqueue(event: AgentEvent) {
@@ -64,7 +66,12 @@ class EventRepository(private val dao: EventDao) : EventStore {
             TOOL_EFFECT_COMPLETED -> ToolEffectReservation.Completed(
                 ToolResult(
                     success = existing.success,
-                    payload = existing.payload?.toString(StandardCharsets.UTF_8),
+                    payload = existing.payload?.toString(StandardCharsets.UTF_8)?.let { stored ->
+                        if (stored.startsWith(TOOL_PAYLOAD_PREFIX)) {
+                            val value = Json.parseToJsonElement(stored.removePrefix(TOOL_PAYLOAD_PREFIX))
+                            if (value is JsonPrimitive && value.isString) value.content else if (value is JsonNull) null else value
+                        } else stored
+                    },
                     error = existing.error?.let(ToolError::valueOf),
                     recoverable = existing.recoverable,
                     verification = VerificationState.valueOf(existing.verification),
@@ -77,7 +84,7 @@ class EventRepository(private val dao: EventDao) : EventStore {
     override suspend fun completeToolEffect(eventId: String, tool: ToolCall, turn: Int, result: ToolResult<Any>) {
         dao.completeToolEffect(
             ToolIdempotencyKey.forCall(eventId, turn, tool),
-            result.payload?.toString()?.toByteArray(StandardCharsets.UTF_8),
+            (TOOL_PAYLOAD_PREFIX + toolPayloadJson(result.payload).toString()).toByteArray(StandardCharsets.UTF_8),
             result.success,
             result.error?.name,
             result.recoverable,
@@ -86,6 +93,7 @@ class EventRepository(private val dao: EventDao) : EventStore {
     }
 
     private companion object {
+        const val TOOL_PAYLOAD_PREFIX = "DL_TOOL_PAYLOAD_V1\n"
         const val TOOL_EFFECT_PENDING = "PENDING"
         const val TOOL_EFFECT_COMPLETED = "COMPLETED"
     }

@@ -7,6 +7,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class ArtifactStoreTest {
+    @Test fun spreadsheetArtifactsKeepTheirOpenXmlMimeType() {
+        val directory = java.nio.file.Files.createTempDirectory("xlsx-artifact").toFile()
+        try {
+            val store = ArtifactStore(directory)
+            val bytes = byteArrayOf(0x50, 0x4b, 0x03, 0x04)
+            val mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            val info = store.store(bytes, mime)
+            assertEquals(mime, store.metadata(info.id)?.mimeType)
+            assertContentEquals(bytes, store.read(info.id)?.second)
+        } finally { directory.deleteRecursively() }
+    }
     @Test fun corruptMetadataCannotLoadAnArtifactOrCrashStartup() {
         val dir = Files.createTempDirectory("artifact-corrupt").toFile()
         val info = ArtifactStore(dir).store(byteArrayOf(1), "image/jpeg")

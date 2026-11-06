@@ -35,14 +35,15 @@ class ConversationHarnessTest {
         assertEquals(listOf("device.battery"), result.toolCalls.map { it.name })
     }
 
-    @Test fun stopsAtEightTurnsAndReportsBudget() = runTest {
+    @Test fun stopsAfterEightActionRoundsAndOneFinalResponseAttempt() = runTest {
         val model = RepeatingToolModel()
         val harness = ConversationHarness(model, router("device.battery" to { ToolResult(true, "72%", verification = VerificationState.VERIFIED) }))
 
         val result = harness.run(ConversationRequest(session, event, context, "loop"))
 
         assertEquals(ConversationStopReason.TURN_LIMIT, result.stopReason)
-        assertEquals(8, result.turns)
+        assertEquals(9, result.turns)
+        assertEquals(8, result.toolCalls.size)
     }
 
     @Test fun cancelledRunCanResumeFromCheckpoint() = runTest {
