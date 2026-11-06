@@ -12,12 +12,12 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 data class ArtifactMetadata(
-    val id: String,
-    val mimeType: String,
+    override val id: String,
+    override val mimeType: String,
     val sizeBytes: Long,
     val createdAtEpochMs: Long,
     val expiresAtEpochMs: Long,
-)
+) : com.fsaint.androidagent.model.ArtifactRef
 
 /** Owner-scoped, bounded artifact storage. Models receive opaque IDs, never filesystem paths. */
 class ArtifactStore(

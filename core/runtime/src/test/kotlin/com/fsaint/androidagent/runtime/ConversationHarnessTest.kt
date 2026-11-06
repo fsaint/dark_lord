@@ -163,6 +163,50 @@ class ConversationHarnessTest {
 
         assertEquals("12345", recipient)
     }
+    @Test fun modelSuppliedChatIdIsIgnored() = runTest {
+        val recipients = mutableListOf<String?>()
+        val telegramSession = ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), "TELEGRAM")
+        val send: suspend (ToolCall) -> ToolResult<*> = { call -> recipients += call.arguments["chatId"]; ToolResult(true, "ok", verification = VerificationState.VERIFIED) }
+        fun model() = ScriptedConversationModel(
+            ConversationResponse.Tool(ToolCall("telegram.send_photo", mapOf("artifactId" to "artifact_1", "chatId" to "999"))),
+            ConversationResponse.Final("sent"),
+        )
+
+        ConversationHarness(model(), router("telegram.send_photo" to send))
+            .run(ConversationRequest(telegramSession, event.copy(source = "12345", payload = mapOf("sender" to "12345")), context, "send it"))
+        ConversationHarness(model(), router("telegram.send_photo" to send))
+            .run(ConversationRequest(session, event, context, "send it"))
+
+        assertEquals(listOf("12345", null), recipients)
+    }
+
+    @Test fun blankArtifactUsesPhotoCapturedThisTurn() = runTest {
+        var sentArtifact: String? = null
+        val photo = object : com.fsaint.androidagent.model.ArtifactRef { override val id = "artifact_new"; override val mimeType = "image/jpeg" }
+        val model = ScriptedConversationModel(
+            ConversationResponse.Tool(ToolCall("camera.capture")),
+            ConversationResponse.Tool(ToolCall("telegram.send_photo")),
+            ConversationResponse.Final("sent"),
+        )
+        val harness = ConversationHarness(model, router(
+            "camera.capture" to { ToolResult(true, photo, verification = VerificationState.VERIFIED) },
+            "telegram.send_photo" to { call -> sentArtifact = call.arguments["artifactId"]; ToolResult(true, "ok", verification = VerificationState.VERIFIED) },
+        ))
+
+        harness.run(ConversationRequest(session, event, context.copy(resources = setOf("camera.capture", "telegram.send_photo")), "take a photo and send it"))
+
+        assertEquals("artifact_new", sentArtifact)
+    }
+
+    @Test fun blankArtifactFallsBackToCurrentRequestPhoto() = runTest {
+        var sentArtifact: String? = "unset"
+        val model = ScriptedConversationModel(ConversationResponse.Tool(ToolCall("telegram.send_photo")), ConversationResponse.Final("sent"))
+        val harness = ConversationHarness(model, router("telegram.send_photo" to { call -> sentArtifact = call.arguments["artifactId"]; ToolResult(true, "ok", verification = VerificationState.VERIFIED) }))
+
+        harness.run(ConversationRequest(session, event, context, "send this photo", currentArtifactId = "artifact_cur"))
+
+        assertEquals("artifact_cur", sentArtifact)
+    }
 }
 
 private fun router(vararg tools: Pair<String, suspend (ToolCall) -> ToolResult<*>>) = ScopedToolRouter(

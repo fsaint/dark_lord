@@ -26,6 +26,8 @@ data class ConversationRequest(
     val onToolResult: (suspend (Int, ToolCall, ToolResult<Any>) -> Unit)? = null,
     val groundingNotice: String = "",
     val allowTools: Boolean = true,
+    /** The photo this request is about (newly captured or explicitly selected), if any. */
+    val currentArtifactId: String? = null,
 )
 
 /** A bounded image captured or selected by an explicit foreground user action. */
@@ -197,7 +199,7 @@ class ConversationHarness(
                     }
                     calls += response.call
                     currentCoroutineContext().ensureActive()
-                    val executionCall = response.call.withConversationRecipient(request)
+                    val executionCall = response.call.withConversationBindings(request, transcript)
                     val turn = transcript.nextTurn
                     val result: ToolResult<Any> = when (val effect = toolEffects?.reserveToolEffect(request.event.id, executionCall, turn)) {
                         is ToolEffectReservation.Completed -> {
@@ -261,10 +263,28 @@ class ConversationHarness(
     }
 }
 
-private fun ToolCall.withConversationRecipient(request: ConversationRequest): ToolCall {
-    if (name != "telegram.send_photo" || request.session.channel.uppercase() != "TELEGRAM") return this
-    val recipient = request.event.payload["sender"]?.takeIf(String::isNotBlank) ?: request.event.source
-    return if (recipient.isBlank() || arguments["chatId"].isNullOrBlank()) {
-        copy(arguments = arguments + ("chatId" to recipient))
-    } else this
+/**
+ * The app, not the model, decides where a Telegram photo goes and which photo "it" refers to:
+ * the destination is the current Telegram chat (or the configured owner chat elsewhere), and a
+ * missing artifact id means the image produced earlier in this request or the request's photo.
+ */
+private fun ToolCall.withConversationBindings(request: ConversationRequest, transcript: ConversationTranscript): ToolCall {
+    if (name != "telegram.send_photo") return this
+    val bound = arguments.toMutableMap()
+    bound.remove("chatId")
+    if (request.session.channel.uppercase() == "TELEGRAM") {
+        val recipient = request.event.payload["sender"]?.takeIf(String::isNotBlank) ?: request.event.source
+        if (recipient.isNotBlank()) bound["chatId"] = recipient
+    }
+    if (bound["artifactId"].isNullOrBlank()) {
+        val producedThisRequest = transcript.turns.asReversed()
+            .filterIsInstance<ConversationTurn.ToolOutput>()
+            .firstNotNullOfOrNull { output ->
+                (output.result.payload as? com.fsaint.androidagent.model.ArtifactRef)
+                    ?.takeIf { output.result.success && it.mimeType.startsWith("image/") }?.id
+            }
+        val chosen = producedThisRequest ?: request.currentArtifactId
+        if (chosen != null) bound["artifactId"] = chosen else bound.remove("artifactId")
+    }
+    return copy(arguments = bound)
 }

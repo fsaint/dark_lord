@@ -32,4 +32,14 @@ class TelegramPhotoSenderTest {
         assertEquals(ToolError.PERMISSION_REQUIRED, result.error)
         assertTrue(result.payload.toString().contains("bot token"), result.payload.toString())
     }
+
+    @Test fun blankArtifactWithNoPhotoThisTurnIsNotFound() = runTest {
+        artifacts.store(byteArrayOf(1), "image/jpeg")
+        val send = TelegramPhotoSender(token, artifacts) { "42" }.handlers().getValue("telegram.send_photo")
+
+        val result = send(ToolCall("telegram.send_photo"))
+
+        assertEquals(ToolError.NOT_FOUND, result.error)
+        assertEquals("Specify which photo to send by artifactId.", result.payload)
+    }
 }

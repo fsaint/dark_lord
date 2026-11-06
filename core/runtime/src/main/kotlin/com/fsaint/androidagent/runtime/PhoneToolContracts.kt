@@ -106,7 +106,7 @@ object PhoneToolContracts {
         tool("jobs.list", "List background jobs with status, progress and any resulting artifacts.", true)
         tool("jobs.stop", "Stop a background job, preserving a completed media artifact when possible. Supply jobId or select the latest active job of a type.", properties = mapOf("jobId" to jobId, "type" to jobType), constraints = alternatives("jobId", "type"))
         tool("jobs.cancel", "Cancel a background job by id and report the resulting status.", required = listOf("jobId"), properties = mapOf("jobId" to jobId))
-        tool("telegram.send_photo", "Send a saved photo from this chat to the owner on Telegram. Works from any channel. Pass the artifact id shown in the photo label (artifact_...). The destination chat is configured in the app.", required = listOf("artifactId"), properties = mapOf("artifactId" to artifactId, "chatId" to text("Optional. The app supplies the current authenticated Telegram chat automatically. Never ask the owner for a chat ID.")))
+        tool("telegram.send_photo", "Send a saved photo to the owner on Telegram. Works from any channel; the app chooses the destination chat. Pass the artifact id shown in the photo label (artifact_...), or omit it to send the photo captured in this request.", properties = mapOf("artifactId" to artifactId))
     }
 
     val ids: Set<String> get() = contracts.keys

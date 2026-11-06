@@ -66,6 +66,7 @@ class ChatTurnCoordinator(
             val result = withTimeout(120_000) {
                 runModel(request.copy(
                     transcript = ConversationTranscript(), image = artifactId?.let { images[it] },
+                    currentArtifactId = artifactId ?: selectedArtifactId,
                     priorMessages = context.messages, chatImages = images.filterKeys { it != artifactId }.values.toList(), historyNotice = notices.joinToString("\n"),
                     onToolResult = { index, call, result -> withContext(NonCancellable) {
                         store.recordTool(ownerId, id, index.toString(), buildJsonObject {

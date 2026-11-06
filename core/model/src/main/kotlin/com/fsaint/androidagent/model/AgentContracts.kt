@@ -64,6 +64,12 @@ data class ToolResult<T>(
 
 data class ToolCall(val name: String, val arguments: Map<String, String> = emptyMap())
 
+/** A stored binary result (photo, audio) the model refers to by opaque id. */
+interface ArtifactRef {
+    val id: String
+    val mimeType: String
+}
+
 data class CapabilityStatus(val available: Boolean, val details: Map<String, String> = emptyMap())
 interface AgentTool { val id: String }
 interface AgentCapability {

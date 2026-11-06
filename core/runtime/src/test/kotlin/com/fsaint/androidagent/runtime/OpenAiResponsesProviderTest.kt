@@ -248,7 +248,7 @@ class OpenAiResponsesProviderTest {
         assertTrue(body.contains("Conversation channel: TELEGRAM"), body)
         assertTrue(body.contains("Chat id: 123456789"), body)
         assertTrue(body.contains("never ask the user for it"), body)
-        assertTrue(body.contains("\"chatId\":{\"type\":\"string\",\"description\":\"Optional. The app supplies the current authenticated Telegram chat automatically. Never ask the owner for a chat ID.\"}"), body)
+        assertFalse(body.contains("\"chatId\""), body)
     }
 
     @Test
