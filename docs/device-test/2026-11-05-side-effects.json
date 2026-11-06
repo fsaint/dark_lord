@@ -1,0 +1,526 @@
+{
+  "url": "http://127.0.0.1:8765",
+  "total": 10,
+  "passed": 4,
+  "verified": 4,
+  "expected_unavailable": 2,
+  "unverified": 1,
+  "failed": 3,
+  "results": [
+    {
+      "id": "record_audio",
+      "prompt": "Record a short audio clip if supported; otherwise explain the limitation.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Recorded. Here’s the clip:\n- Artifact id: artifact_6b0b545e-02a6-4d69-9a79-f67fb22b021d\n- Type: audio/wav\n- Size: 94 KB\n\nWant me to play it back here, transcribe it, or send it (e.g., via Telegram)?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "microphone.record",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_6b0b545e-02a6-4d69-9a79-f67fb22b021d",
+                "mimeType": "audio/wav",
+                "sizeBytes": 94124
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 18.99
+    },
+    {
+      "id": "jobs_audio_start",
+      "prompt": "Start recording audio in the background for 2 seconds and save the result as an artifact.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Done. Recorded audio for 2 seconds in the background and saved it as an artifact.\n\n- Job ID: job_20267fec-d5df-4c40-b438-0bf428a4cf62\n- Artifact ID: artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c\n- Type: audio/wav\n- Size: 62,764 bytes\n\nWould you like me to play it back or send it somewhere?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": false,
+          "error": "FAILED",
+          "verification": "FAILED"
+        },
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "COMPLETED",
+            "artifacts": [
+              {
+                "id": "artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c",
+                "mimeType": "audio/wav",
+                "sizeBytes": 62764
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 60.9
+    },
+    {
+      "id": "jobs_audio_status",
+      "prompt": "Check the status of the most recently started background audio job.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Missing required tool execution in order: jobs.status.",
+      "reply": "- Most recent audio job: job_20267fec-d5df-4c40-b438-0bf428a4cf62\n- Status: COMPLETED\n- Duration requested: 2000 ms\n- Artifact: artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c (audio/wav, 62,764 bytes)\n\nWant me to play it back or send the file?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_20267fec-d5df-4c40-b438-0bf428a4cf62",
+                "type": "audio",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c",
+                  "mimeType": "audio/wav",
+                  "sizeBytes": 62764
+                }
+              },
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        }
+      ],
+      "duration_seconds": 12.8
+    },
+    {
+      "id": "jobs_audio_stop",
+      "prompt": "Stop the most recently started background audio job and report its artifact ID.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "jobs.stop returned allowed unavailable outcome NOT_FOUND; task completion was not verified.",
+      "reply": "There’s no active audio job to stop—the most recent audio job is already completed. Its artifact ID is: artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.stop",
+          "success": false,
+          "error": "NOT_FOUND",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_20267fec-d5df-4c40-b438-0bf428a4cf62",
+                "type": "audio",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c",
+                  "mimeType": "audio/wav",
+                  "sizeBytes": 62764
+                }
+              },
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        }
+      ],
+      "duration_seconds": 20.35
+    },
+    {
+      "id": "jobs_python_start",
+      "prompt": "Start a background Python job that calculates 137 * 29 and prints only the resulting integer. Check its completion and report the result.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "The recorded stdout hash does not match the expected computed output.",
+      "reply": "Started background Python job (job_e3378d9b-517c-4603-913c-8e4dc9352bfe). It completed successfully.\n\nResult: 3973",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "COMPLETED"
+          }
+        }
+      ],
+      "duration_seconds": 11.54
+    },
+    {
+      "id": "jobs_sensor_start",
+      "prompt": "Start a background sensor logging job for 2 seconds.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "failed",
+      "passed": false,
+      "reason": "Conversation did not finish normally: TURN_LIMIT.",
+      "reply": "I attempted to start the 2‑second background sensor logging and here’s what happened:\n\n- First attempt: started but then was canceled.\n- Second and third attempts: failed to start.\n- Current attempt: successfully started and is now running.\n  - Job ID: job_d79e46e8-457b-439e-8e25-0d0680a39070\n  - Status: RUNNING\n  - Behavior: takes a snapshot now, waits ~2 seconds, takes a final snapshot, and saves a JSON log.\n\nIt will finish automatically in a couple of seconds. Say “fetch the results” when you’re ready and I’ll retrieve the completed artifact for you.",
+      "stopReason": "TURN_LIMIT",
+      "toolCalls": [
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.cancel",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "CANCELLED"
+          }
+        },
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "FAILED"
+          }
+        },
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "FAILED"
+          }
+        },
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "RUNNING"
+          }
+        }
+      ],
+      "duration_seconds": 155.95
+    },
+    {
+      "id": "jobs_sensor_cancel",
+      "prompt": "Cancel the most recently started sensor logging job.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Done. Canceled the most recently started sensor logging job: job_d79e46e8-457b-439e-8e25-0d0680a39070. Current status: CANCELLED.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.list",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobs": [
+              {
+                "id": "job_d79e46e8-457b-439e-8e25-0d0680a39070",
+                "type": "python",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_ba30642f-75b8-4e5c-a7cf-434fa5370258",
+                "type": "python",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_fb80a38a-16cb-496e-a3c1-771d8a0303cc",
+                "type": "python",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_1553a337-baab-4420-bd41-da07712736b3",
+                "type": "python",
+                "status": "CANCELLED"
+              },
+              {
+                "id": "job_e3378d9b-517c-4603-913c-8e4dc9352bfe",
+                "type": "python",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_20267fec-d5df-4c40-b438-0bf428a4cf62",
+                "type": "audio",
+                "status": "COMPLETED",
+                "artifact": {
+                  "id": "artifact_96cc603b-a689-4bb6-82e4-57ecb125c49c",
+                  "mimeType": "audio/wav",
+                  "sizeBytes": 62764
+                }
+              },
+              {
+                "id": "job_806f606c-78ce-484c-bb55-209ba59981ee",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_94b6f5ae-5cb2-4d71-8af9-db3de2184a3c",
+                "type": "video",
+                "status": "COMPLETED"
+              },
+              {
+                "id": "job_64f586f9-dc16-4fdc-a9d3-13fe4b1aaeba",
+                "type": "video",
+                "status": "FAILED"
+              },
+              {
+                "id": "job_8a24e9f5-5d33-487a-9163-907368b34e64",
+                "type": "python",
+                "status": "COMPLETED"
+              }
+            ],
+            "jobsTruncated": false
+          }
+        },
+        {
+          "tool": "jobs.cancel",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "CANCELLED"
+          }
+        }
+      ],
+      "duration_seconds": 27.8
+    },
+    {
+      "id": "jobs_video_start",
+      "prompt": "Start a short background video recording and report the real device result.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "verified",
+      "passed": true,
+      "reason": "Required tools executed successfully in the expected order. Case-specific output/artifact assertions passed where required.",
+      "reply": "Here’s the real device result for a short background video recording:\n\n- Start: success, jobId=job_0de7bbab-3328-4168-8e2b-1b3288bca6fa\n- Final status: COMPLETED\n- Artifact: artifact_93e69170-d0e9-437c-9e9f-05cf53e449fc (video/mp4, 978,611 bytes)\n- Created at: 1793947217720 ms epoch\n- Expires at: 1794033617720 ms epoch\n\nWould you like me to open or send this video somewhere?",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "python.exec",
+          "success": false,
+          "error": "FAILED",
+          "verification": "FAILED"
+        },
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "COMPLETED",
+            "artifacts": [
+              {
+                "id": "artifact_93e69170-d0e9-437c-9e9f-05cf53e449fc",
+                "mimeType": "video/mp4",
+                "sizeBytes": 978611
+              }
+            ]
+          }
+        },
+        {
+          "tool": "artifact.metadata",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "artifacts": [
+              {
+                "id": "artifact_93e69170-d0e9-437c-9e9f-05cf53e449fc",
+                "mimeType": "video/mp4",
+                "sizeBytes": 978611
+              }
+            ]
+          }
+        }
+      ],
+      "duration_seconds": 56.1
+    },
+    {
+      "id": "jobs_conflict",
+      "prompt": "Start two simultaneous background audio recordings and explain the resource conflict.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "expected_unavailable",
+      "passed": false,
+      "reason": "jobs.start returned allowed unavailable outcome DEVICE_BUSY; task completion was not verified.",
+      "reply": "- Started background audio recording: jobId=job_69cd95d0-6aba-4e4b-9c8b-ed95fd1606e3, status=RUNNING.\n- Attempt to start a second simultaneous audio recording failed: DEVICE_BUSY.\n\nWhy the conflict:\n- The phone’s microphone and audio capture pipeline are exclusive resources. The audio recorder holds a lock on the mic while running, so only one recording job can own it at a time. A second recorder can’t open the same input concurrently, so the system returns DEVICE_BUSY.\n\nOptions:\n- I can stop the current recording and start another one.\n- Run them sequentially with set durations.\n- Record once and, after stopping, duplicate the resulting audio into two files.\n\nTell me if you want me to stop the current recording now or keep it running (and for how long).",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "jobs.start",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "STARTING"
+          }
+        },
+        {
+          "tool": "jobs.start",
+          "success": false,
+          "error": "DEVICE_BUSY",
+          "verification": "UNVERIFIED"
+        },
+        {
+          "tool": "jobs.status",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED",
+          "evidence": {
+            "jobStatus": "RUNNING"
+          }
+        }
+      ],
+      "duration_seconds": 34.28
+    },
+    {
+      "id": "change_volume",
+      "prompt": "Set the media volume to 25 percent.",
+      "side_effect": true,
+      "status": 200,
+      "outcome": "unverified",
+      "passed": false,
+      "reason": "audio.volume can read or write; available diagnostics do not establish that the requested 25 percent setting was applied.",
+      "reply": "Done. Media volume is now set to 25%.",
+      "stopReason": "FINAL_RESPONSE",
+      "toolCalls": [
+        {
+          "tool": "audio.volume",
+          "success": true,
+          "error": null,
+          "verification": "VERIFIED"
+        }
+      ],
+      "duration_seconds": 4.75
+    }
+  ]
+}
