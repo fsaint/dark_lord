@@ -63,6 +63,31 @@ class AgentRuntimeTest {
     }
 
     @Test
+    fun exhaustedOpenAiCreditsGetAPlainReply() = runTest {
+        val replies = InMemoryReplySender()
+        val body = """HTTP 429: { "error": { "message": "You have no credits remaining.", "type": "insufficient_quota", "code": "credit_balance_exhausted" } }"""
+        val runtime = AgentRuntime(InMemoryEventStore(), InMemoryAuditStore(), replies) { _, _ ->
+            throw OpenAiProviderException(com.fsaint.androidagent.model.ToolError.NETWORK_ERROR, body)
+        }
+
+        runtime.process(owner, message("q1"))
+
+        assertEquals("OpenAI says the account is out of credits. Add billing at platform.openai.com, then try again.", replies.sent.single().text)
+    }
+
+    @Test
+    fun modelRequestTimeoutGetsAPlainReply() = runTest {
+        val replies = InMemoryReplySender()
+        val runtime = AgentRuntime(InMemoryEventStore(), InMemoryAuditStore(), replies) { _, _ ->
+            throw OpenAiProviderException(com.fsaint.androidagent.model.ToolError.NETWORK_ERROR, "SocketTimeoutException: timeout")
+        }
+
+        runtime.process(owner, message("q2"))
+
+        assertEquals("OpenAI took too long to answer. Try again, or ask for something smaller.", replies.sent.single().text)
+    }
+
+    @Test
     fun ownerTurnsOnTheSameChannelRunInOrder() = runTest {
         val replies = InMemoryReplySender()
         val releaseSlow = CompletableDeferred<Unit>()

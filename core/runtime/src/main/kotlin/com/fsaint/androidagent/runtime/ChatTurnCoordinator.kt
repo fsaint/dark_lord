@@ -99,6 +99,7 @@ class ChatTurnCoordinator(
     private fun replayed(text: String) = ConversationResult(text, ConversationTranscript(), 0, emptyList(), ConversationStopReason.FINAL_RESPONSE)
 
     private fun failureText(error: Exception): String {
+        plainModelFailure(error)?.let { return it }
         val detail = (error as? OpenAiProviderException)?.detail
         return if (detail != null && detail.startsWith("model ")) "The configured model is unavailable ($detail). Change the model in Settings."
             else "Could not finish this request. Check connectivity and try again; any saved photo is still in this chat."

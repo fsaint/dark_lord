@@ -231,3 +231,16 @@ class OwnerOnlyOpenAiCredentialStore(private val secrets: OpenAiSecretStore) : O
     suspend fun get(principal: Principal): String? = if (principal.role == PrincipalRole.OWNER) secrets.read() else null
     suspend fun clear(principal: Principal): CredentialOutcome = if (principal.role != PrincipalRole.OWNER) CredentialOutcome.DENIED else runCatching { secrets.clear(); CredentialOutcome.SAVED }.getOrElse { CredentialOutcome.FAILED }
 }
+
+/** Plain owner-facing text for OpenAI failures a person can act on; null when only the raw detail helps. */
+fun plainModelFailure(error: Throwable): String? {
+    val detail = (error as? OpenAiProviderException)?.detail ?: return null
+    return when {
+        "insufficient_quota" in detail || "credit_balance_exhausted" in detail ->
+            "OpenAI says the account is out of credits. Add billing at platform.openai.com, then try again."
+        detail.startsWith("HTTP 429") -> "OpenAI is rate limiting requests right now. Wait a minute and try again."
+        "SocketTimeoutException" in detail || "InterruptedIOException: timeout" in detail ->
+            "OpenAI took too long to answer. Try again, or ask for something smaller."
+        else -> null
+    }
+}

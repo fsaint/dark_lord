@@ -79,6 +79,7 @@ class AgentRuntime(
     private fun failureMessage(error: Exception): String {
         val provider = error as? OpenAiProviderException
         val detail = provider?.detail?.let { " ($it)" }.orEmpty()
+        plainModelFailure(error)?.let { return it }
         return when {
             provider?.detail?.startsWith("model ") == true -> "The configured model is unavailable$detail. Change the model in Settings."
             provider?.error == ToolError.PERMISSION_REQUIRED -> "The owner API key was rejected by OpenAI$detail."
