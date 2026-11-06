@@ -30,7 +30,6 @@ kotlin {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:runtime"))
-    implementation(project(":capabilities:device"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

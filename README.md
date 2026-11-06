@@ -4,7 +4,7 @@
 
 # Android Agent
 
-Android Agent is a sideloaded, no-root Kotlin prototype that turns a dedicated Android phone into a scoped, multi-principal agent platform. It exposes device capabilities, events, skills, and MCP connections to an OpenAI-powered runtime while enforcing authorization below the model.
+Android Agent is a sideloaded, no-root Kotlin prototype that turns a dedicated Android phone into a scoped, multi-principal agent platform. It exposes device capabilities and MCP connections to an OpenAI-powered runtime (model configurable, default `gpt-5`) while enforcing authorization below the model.
 
 The primary development device is a Samsung Galaxy Z Flip3 on Android 15. The prototype includes a posture-aware Assistant experience: the Side-key Assistant gesture works with a full UI when open and a touch-enabled cover UI when closed.
 
@@ -20,14 +20,14 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - Double press and long press interrupt conversational speech and superseded local work. Follow-up questions receive the saved photo itself, not just its previous description. Physical folded-phone acceptance of this new flow is still pending.
 - SMS receive, send, reply, delivery evidence, owner commands, and communications administration.
 - Dialer, incoming-call UI, CallKit-style in-call integration, and voice interaction services.
-- Notification listener and notification event ingestion.
+- Notification listener and call-state events are recorded for audit only; they never run the model or send a reply.
 - Voice capture with Android SpeechRecognizer and spoken responses with TextToSpeech.
 - Device tools for battery/status, installed apps, camera, microphone, audio, radios, location and environment, sensors, NFC, USB, contacts, private files, and screen capture.
 - Scoped authorization by owner, known principal, and unknown principal, with scope-denied responses and escalation support.
-- Owner provisioning, principal management, capability permission flows, Device Owner support, reboot recovery, scheduling, audit records, and bounded diagnostics.
+- Owner provisioning, principal management, capability permission flows, Device Owner support, reboot recovery, audit records with 30-day retention, and bounded diagnostics.
 - Visible `specialUse` foreground runtime service for user-authorized Telegram polling and queued work, with persistent Stop/Restart notification actions and boot/process recovery only while runtime notifications are enabled.
 - Owner sessions can use camera, microphone, and screen tools from remote channels when the corresponding Android permissions are granted; non-owner background sessions remain restricted.
-- OpenAI Responses API conversational harness with explicit contracts for all 57 registered phone tools, native structured tool history, bounded recovery for failed reads, eight action rounds plus a tool-disabled final response, and resumable Room-backed checkpoints.
+- OpenAI Responses API conversational harness with explicit contracts for all 49 registered phone tools, native structured tool history, bounded recovery for failed reads, eight action rounds plus a tool-disabled final response, and resumable Room-backed checkpoints.
 - HTTPS browser search and navigation with query URLs, validated redirects, and bounded response sizes and timeouts.
 - Embedded Chaquopy Python 3.11 runtime for owner-authored one-shot and persistent scripts, with `dark_lord.call_tool(...)` bindings to the same scoped phone tools and artifact APIs used by the agent.
 - Unified owner-scoped background jobs for work that outlives a chat turn: `jobs.start`, `jobs.status`, `jobs.list`, `jobs.stop`, and `jobs.cancel`. Audio jobs can be started and stopped independently and produce bounded WAV artifacts; Python and sensor/radio logging jobs run under the same lifecycle, while unsupported media types report a truthful failure instead of pretending to complete.
@@ -37,7 +37,7 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - App-backed `mcp_inventory` reports configured servers and distinguishes discovered tools from loaded tools. `tool_search` searches the full authorized catalog and loads matching definitions within the model's function limit.
 - The local chat API records execution and sanitized output/artifact evidence. Its device suite distinguishes verified results, expected unavailable capabilities, explanations requiring review, and failures; a fluent reply alone cannot pass an execution test.
 - Owner-facing MCP settings with connection status, discovered tool names/counts, last-check time, Refresh, and Remove. OAuth metadata is retained, but authenticated connections are not implemented in this release. Inbound MCP remains a protocol foundation, not a running listener.
-- Declarative skill manifests, validation, installation lifecycle, versioning, rollback, and scoped skill access.
+- Owner messages on Telegram, SMS and the local API each run in one persistent chat per channel, with history, through the same turn path as in-app chats. Messages from anyone else are recorded, not answered.
 - Release signing, APK checksums, sideloading instructions, automated JVM/app tests, lint, and connected-device acceptance tests.
 
 ## Documentation
@@ -46,7 +46,7 @@ The conversational harness and Stage 12 background-runtime acceptance coverage a
 - [Chats and Outside chat](docs/getting-started.md#chats-and-outside-chat) — named conversations, photo follow-ups, interruption, and retention.
 - [Connect an MCP server](docs/getting-started.md#add-an-mcp-server) — no-auth setup, discovery, access rules, and troubleshooting.
 - [Verify MCP through the phone API](docs/getting-started.md#verify-mcp-through-the-phone-api) — check inventory and an actual read-only remote tool call.
-- **[66-request local chat API device suite](docs/device-test/chat-api-50.md)** — exercise hardware, Python, artifacts, browser, MCP, skills, and background jobs through the development API.
+- **[66-request local chat API device suite](docs/device-test/chat-api-50.md)** — exercise hardware, Python, artifacts, browser, MCP, and background jobs through the development API.
 - [Harness effectiveness specification](docs/superpowers/specs/2026-09-13-harness-effectiveness-design.md) — tool contracts, deferred discovery, recovery, and evidence requirements.
 - **[Dark Lord device-testing skill](.agents/skills/dark-lord-device-testing/SKILL.md)** — reusable instructions for running and interpreting the 66-request phone API suite.
 

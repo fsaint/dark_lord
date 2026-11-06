@@ -24,7 +24,6 @@ import com.fsaint.androidagent.capabilities.audio.MicrophoneClip
 import com.fsaint.androidagent.capabilities.audio.MicrophoneRecordRequest
 import com.fsaint.androidagent.capabilities.camera.AndroidCameraAdapter
 import com.fsaint.androidagent.capabilities.camera.CameraCapability
-import com.fsaint.androidagent.capabilities.device.DeviceCapability
 import com.fsaint.androidagent.capabilities.screen.AndroidScreenCaptureAdapter
 import com.fsaint.androidagent.capabilities.screen.ScreenCapability
 import com.fsaint.androidagent.capabilities.notifications.AgentNotificationListenerServiceDependencies
@@ -178,7 +177,7 @@ class DarkLordApplication : Application() {
     private val database by lazy { EncryptedAgentDatabaseFactory.open(this) }
     val principals: PrincipalDirectory by lazy { PrincipalRepository(database.durableStateDao()) }
     private val smsCapability by lazy { SmsCapability(this) }
-    private val deviceCapability by lazy { DeviceCapability(this) }
+    private val deviceCapability by lazy { BatteryTool(this) }
     private val accessibilityCapability by lazy { AccessibilityCapability(AndroidAccessibilityAdapter(this)) }
     private val appsCapability by lazy { AppsCapability(PackageManagerAppsAdapter(this)) }
     private val cameraCapability by lazy { CameraCapability(AndroidCameraAdapter(this)) }
@@ -214,7 +213,6 @@ class DarkLordApplication : Application() {
             client = com.fsaint.androidagent.mcp.LiveMcpClient(com.fsaint.androidagent.mcp.UrlConnectionMcpTransport()),
         )
     }
-    private val skillCatalog = ConcurrentHashMap.newKeySet<String>()
     private val telegramOwnerChat by lazy { TelegramOwnerChatStore(this) }
     private val browserTools by lazy { BrowserTools() }
     private val artifactStore by lazy { ArtifactStore(this) }
@@ -235,7 +233,7 @@ class DarkLordApplication : Application() {
     private val durableState by lazy { DurableStateRepository(database.durableStateDao()) }
     private val agentTools: ScopedToolRouter by lazy {
         ScopedToolRouter(
-            deviceCapability.toolHandlers() +
+            deviceCapability.handlers() +
                 smsCapability.toolHandlers() +
                 appsCapability.toolHandlers() +
                 accessibilityCapability.toolHandlers() +
@@ -391,7 +389,6 @@ class DarkLordApplication : Application() {
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         applicationScope.launch {
             mcpCatalog += durableState.mcpConfigurations().map { it.id }
-            skillCatalog += durableState.enabledSkillIds()
         }
         BootRecoveryDependencies.coordinator = runtimeCoordinator
         SmsBroadcastReceiverDependencies.configure(object : SmsEventSink {
@@ -501,7 +498,7 @@ class DarkLordApplication : Application() {
         val session = scopes.sessionFor(owner, source)
         val request = ConversationRequest(session,
             AgentEvent(requestId, "chat.message", source, System.currentTimeMillis(), mapOf("body" to text)),
-            ScopedContextBuilder(scopes, emptyMap(), agentTools.availableToolIds, mcpCatalog, skillCatalog).build(session), text)
+            ScopedContextBuilder(scopes, emptyMap(), agentTools.availableToolIds, mcpCatalog).build(session), text)
         chatTurns.run(request, chatId, artifactId, selectedArtifactId, preparedPhoto) { expectedGeneration == null || interactions.isCurrent(expectedGeneration) }
     }
 

@@ -21,7 +21,6 @@ interface EventStore {
     suspend fun markCompleted(eventId: String)
 }
 interface AuditStore { suspend fun append(record: AuditRecord) }
-interface ModelProvider { suspend fun respond(request: ModelRequest): ModelResponse }
 interface ReplySender { suspend fun send(channel: String, recipient: String, text: String) }
 
 /** Bounded Telegram messaging boundary used by the Android polling channel and reply sender. */

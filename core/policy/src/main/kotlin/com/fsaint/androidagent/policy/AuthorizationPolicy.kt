@@ -20,19 +20,6 @@ interface PrincipalDirectory {
     suspend fun removeKnown(e164: String): Boolean
 }
 
-class PrincipalRegistry(principals: Iterable<Principal> = emptyList(), private val defaultCountryCode: String = "+1") {
-    private val byPhone = principals.mapNotNull { principal -> principal.e164?.let(::normalize)?.let { it to principal } }.toMap()
-    fun lookup(phoneNumber: String?): Principal? = phoneNumber?.let(::normalize)?.let(byPhone::get)
-    fun normalize(phoneNumber: String): String {
-        val digits = phoneNumber.filter(Char::isDigit)
-        return when {
-            phoneNumber.trim().startsWith("+") -> "+$digits"
-            digits.length == 10 -> "$defaultCountryCode$digits"
-            else -> digits
-        }
-    }
-}
-
 class ScopeRegistry {
     private val grants = mutableMapOf<String, MutableSet<Pair<ResourceType, String>>>()
 
@@ -122,18 +109,4 @@ private object AgentSurfaceToolPolicy {
         sensorToolPrefixes.none(tool::startsWith) ||
         session.channel.uppercase() in explicitSensorSurfaces ||
             session.role == PrincipalRole.OWNER
-}
-
-class ScopedMcpRouter(private val scopes: ScopeRegistry, private val connections: Set<String>) {
-    suspend fun call(session: ScopedAgentSession, connection: String): ToolResult<Any> =
-        if (!scopes.permits(session, ResourceType.MCP, connection)) ToolResult(false, error = ToolError.SCOPE_DENIED)
-        else if (connection !in connections) ToolResult(false, error = ToolError.NOT_FOUND) else ToolResult(true, Unit)
-}
-
-class ScopedMemoryProvider(private val scopes: ScopeRegistry, private val memory: Map<String, List<String>>) {
-    fun read(session: ScopedAgentSession, namespace: String): List<String> = if (scopes.permits(session, ResourceType.MEMORY, namespace)) memory[namespace].orEmpty() else emptyList()
-}
-
-class ScopedSkillRegistry(private val scopes: ScopeRegistry, private val skills: Set<String>) {
-    fun availableFor(session: ScopedAgentSession): Set<String> = skills.filterTo(mutableSetOf()) { scopes.permits(session, ResourceType.SKILL, it) }
 }
