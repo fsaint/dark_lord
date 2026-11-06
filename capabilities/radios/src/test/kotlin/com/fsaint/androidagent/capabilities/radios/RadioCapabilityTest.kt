@@ -22,7 +22,6 @@ class RadioCapabilityTest {
         val result = RadioCapability(adapter).bluetoothStatus()
         assertFalse(result.success)
         assertEquals(ToolError.PERMISSION_REQUIRED, result.error)
-        assertFalse(adapter.enableCalled)
     }
 
     @Test
@@ -62,7 +61,6 @@ private class FakeRadioAdapter(
     private val wifi: WifiState = WifiState.ENABLED,
     private val devices: List<BluetoothDeviceDescription> = emptyList(),
 ) : RadioAdapter {
-    var enableCalled = false
 
     override fun supported() = supported
     override fun permission() = permission
@@ -70,8 +68,4 @@ private class FakeRadioAdapter(
     override fun wifiState() = wifi
     override fun wifiStatus() = WifiStatus(enabled = wifi == WifiState.ENABLED, connected = false, ssid = null)
     override suspend fun bluetoothDevices() = BluetoothDevicesOutcome.Success(devices)
-    override fun enableBluetooth(): RadioOperationOutcome {
-        enableCalled = true
-        return RadioOperationOutcome.Success
-    }
 }

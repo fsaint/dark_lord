@@ -182,7 +182,6 @@ class BackgroundJobManager(
                     update(jobs[id]!!.copy(progress = result.payload?.toString()?.take(2_000)))
                 }
                 "video" -> runVideo(initial)
-                "sensor_log", "bluetooth_log", "wifi_log" -> delay(initial.config["durationMs"]?.toLongOrNull()?.coerceIn(1, 3_600_000) ?: 10_000)
             }
             if (jobs[id]?.status == BackgroundJobStatus.RUNNING) update(jobs[id]!!.copy(status = BackgroundJobStatus.COMPLETED))
         } catch (_: CancellationException) {
@@ -243,5 +242,5 @@ class BackgroundJobManager(
         out.write("RIFF".toByteArray()); le(36 + clip.bytes.size); out.write("WAVEfmt ".toByteArray()); le(16); leShort(1); leShort(clip.channelCount.toShort()); le(clip.sampleRateHz); le(clip.sampleRateHz * clip.channelCount * 2); leShort((clip.channelCount * 2).toShort()); leShort(16); out.write("data".toByteArray()); le(clip.bytes.size); out.write(clip.bytes); return out.toByteArray()
     }
 
-    companion object { val SUPPORTED_TYPES = setOf("audio", "video", "python", "sensor_log", "bluetooth_log", "wifi_log"); private val EXCLUSIVE_TYPES = setOf("audio", "video"); private val MEDIA_TYPES = setOf("audio", "video"); private val ACTIVE = setOf(BackgroundJobStatus.STARTING, BackgroundJobStatus.RUNNING, BackgroundJobStatus.STOPPING) }
+    companion object { val SUPPORTED_TYPES = setOf("audio", "video", "python"); private val EXCLUSIVE_TYPES = setOf("audio", "video"); private val MEDIA_TYPES = setOf("audio", "video"); private val ACTIVE = setOf(BackgroundJobStatus.STARTING, BackgroundJobStatus.RUNNING, BackgroundJobStatus.STOPPING) }
 }

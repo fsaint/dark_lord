@@ -6,6 +6,11 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class PhoneToolContractsTest {
+    @Test fun stubToolsAreNotOfferedToTheModel() {
+        val stubs = setOf("microphone.stream", "audio.tts", "bluetooth.enable", "wifi.connect", "camera.setZoom", "camera.setFocus", "camera.startPreview", "camera.stopPreview")
+        assertTrue(PhoneToolContracts.ids.intersect(stubs).isEmpty(), PhoneToolContracts.ids.intersect(stubs).toString())
+    }
+
     @Test fun smsReplyHasActualDestinationBodyAndOptionalSimInputs() {
         val schema = schema("sms.reply")
         assertEquals(setOf("number", "message", "subscriptionId"), schema.getValue("properties").jsonObject.keys)

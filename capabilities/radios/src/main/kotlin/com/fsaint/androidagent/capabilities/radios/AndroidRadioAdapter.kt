@@ -71,7 +71,4 @@ class AndroidRadioAdapter(private val context: Context) : RadioAdapter {
             WifiScanOutcome.Unsupported
         }
     }
-
-    override fun enableBluetooth(): RadioOperationOutcome =
-        RadioOperationOutcome.PermissionRequired // Enabling radios is always user-mediated.
 }

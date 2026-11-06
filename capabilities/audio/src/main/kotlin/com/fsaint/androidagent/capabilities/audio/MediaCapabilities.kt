@@ -191,7 +191,6 @@ class MicrophoneCapability(private val adapter: MicrophoneAdapter) : AgentCapabi
             ).toAnyResult()
         },
         "microphone.stop" to { stop().toAnyResult() },
-        "microphone.stream" to { unsupported<Any>() },
         "microphone.level" to { level().toAnyResult() },
     )
 
@@ -300,12 +299,6 @@ class AudioCapability(private val adapter: AudioAdapter) : AgentCapability {
         else -> adapter.setOutputDevice(deviceId).toToolResult()
     }
 
-    fun tts(text: String): ToolResult<Unit> = if (text.length > 2_000) {
-        ToolResult(success = false, error = ToolError.SCOPE_DENIED)
-    } else {
-        unsupported()
-    }
-
     fun toolHandlers(): Map<String, suspend (ToolCall) -> ToolResult<Any>> = mapOf(
         "audio.play" to { call ->
             val bytes = call.arguments["pcmBase64"]?.decodeBase64()
@@ -319,7 +312,6 @@ class AudioCapability(private val adapter: AudioAdapter) : AgentCapability {
             ).toAnyResult()
         },
         "audio.stop" to { stop().toAnyResult() },
-        "audio.tts" to { call -> tts(call.arguments["text"].orEmpty()).toAnyResult() },
         "audio.volume" to { call ->
             call.arguments["level"]?.toFloatOrNull()?.let(::setVolume)?.toAnyResult()
                 ?: volume().toAnyResult()
@@ -337,14 +329,12 @@ private val MICROPHONE_TOOLS = listOf(
     "microphone.record",
     "microphone.start",
     "microphone.stop",
-    "microphone.stream",
     "microphone.level",
 )
 
 private val AUDIO_TOOLS = listOf(
     "audio.play",
     "audio.stop",
-    "audio.tts",
     "audio.volume",
     "audio.outputDevices",
     "audio.setOutputDevice",

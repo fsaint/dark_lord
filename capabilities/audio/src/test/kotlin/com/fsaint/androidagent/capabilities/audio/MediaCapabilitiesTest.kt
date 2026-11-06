@@ -74,10 +74,6 @@ class MediaCapabilitiesTest {
         val capability = MicrophoneCapability(FakeMicrophoneAdapter())
 
         assertEquals(capability.tools().map { it.id }.toSet(), capability.toolHandlers().keys)
-        assertEquals(
-            ToolError.UNSUPPORTED,
-            capability.toolHandlers().getValue("microphone.stream")(ToolCall("microphone.stream")).error,
-        )
     }
 
     @Test
@@ -119,11 +115,10 @@ class MediaCapabilitiesTest {
     }
 
     @Test
-    fun audioToolsAllHaveHandlersAndTtsIsTruthfullyUnsupported() = runTest {
+    fun audioToolsAllHaveHandlers() = runTest {
         val capability = AudioCapability(FakeAudioAdapter())
 
         assertEquals(capability.tools().map { it.id }.toSet(), capability.toolHandlers().keys)
-        assertEquals(ToolError.UNSUPPORTED, capability.tts("hello").error)
     }
 }
 

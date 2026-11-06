@@ -43,7 +43,6 @@ interface RadioAdapter {
     fun wifiStatus(): WifiStatus
     suspend fun bluetoothDevices(): BluetoothDevicesOutcome
     suspend fun wifiScan(): WifiScanOutcome = WifiScanOutcome.Unsupported
-    fun enableBluetooth(): RadioOperationOutcome
 }
 
 class RadioCapability(private val adapter: RadioAdapter) : AgentCapability {
@@ -91,10 +90,8 @@ class RadioCapability(private val adapter: RadioAdapter) : AgentCapability {
     fun toolHandlers(): Map<String, suspend (ToolCall) -> ToolResult<Any>> = mapOf(
         "bluetooth.status" to { bluetoothStatus().toAnyResult() },
         "bluetooth.devices" to { bluetoothDevices().toAnyResult() },
-        "bluetooth.enable" to { unsupported<Any>() },
         "wifi.status" to { wifiStatus().toAnyResult() },
         "wifi.scan" to { wifiScan().toAnyResult() },
-        "wifi.connect" to { unsupported<Any>() },
     )
 
     suspend fun wifiScan(): ToolResult<List<WifiNetworkDescription>> = when {
@@ -111,7 +108,7 @@ class RadioCapability(private val adapter: RadioAdapter) : AgentCapability {
 }
 
 private val RADIO_TOOLS = listOf(
-    "bluetooth.status", "bluetooth.devices", "bluetooth.enable", "wifi.status", "wifi.scan", "wifi.connect",
+    "bluetooth.status", "bluetooth.devices", "wifi.status", "wifi.scan",
 )
 
 private fun <T> unsupported() = ToolResult<T>(false, error = ToolError.UNSUPPORTED)

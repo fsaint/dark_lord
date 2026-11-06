@@ -212,8 +212,6 @@ class CameraCapability(private val adapter: CameraAdapter) : AgentCapability {
                 ),
             ).toAnyResult()
         },
-        "camera.startPreview" to { unsupported<Any>() },
-        "camera.stopPreview" to { unsupported<Any>() },
         "camera.startVideo" to { call ->
             startVideo(
                 VideoStartRequest(
@@ -226,8 +224,6 @@ class CameraCapability(private val adapter: CameraAdapter) : AgentCapability {
             ).toAnyResult()
         },
         "camera.stopVideo" to { stopVideo().toAnyResult() },
-        "camera.setZoom" to { unsupported<Any>() },
-        "camera.setFocus" to { unsupported<Any>() },
         "camera.setTorch" to { call ->
             val enabled = call.arguments["enabled"]?.toBooleanStrictOrNull()
                 ?: return@to ToolResult(success = false, error = ToolError.SCOPE_DENIED)
@@ -245,12 +241,8 @@ class CameraCapability(private val adapter: CameraAdapter) : AgentCapability {
 private val CAMERA_TOOLS = listOf(
     "camera.list",
     "camera.capture",
-    "camera.startPreview",
-    "camera.stopPreview",
     "camera.startVideo",
     "camera.stopVideo",
-    "camera.setZoom",
-    "camera.setFocus",
     "camera.setTorch",
 )
 
