@@ -330,6 +330,61 @@ class OpenAiResponsesProviderTest {
         assertEquals("Bearer sk-validmalformed", authorization)
     }
 
+    private fun captured(model: (() -> String)? = null, channel: String = "SMS", respond: (OpenAiHttpRequest) -> OpenAiHttpResponse = { OpenAiHttpResponse(200, """{"output_text":"ok"}""") }): Pair<OpenAiHttpClient, MutableList<OpenAiHttpRequest>> {
+        val seen = mutableListOf<OpenAiHttpRequest>()
+        val transport = FakeTransport { request -> seen += request; respond(request) }
+        val client = if (model == null) OpenAiHttpClient(transport, StaticApiKey("sk-test")) else OpenAiHttpClient(transport, StaticApiKey("sk-test"), model = model)
+        return client to seen
+    }
+
+    private fun sessionOn(channel: String) = ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), channel)
+
+    @Test fun requestUsesConfiguredModel() = runTest {
+        val (client, seen) = captured(model = { "gpt-test-1" })
+        client.respond(ConversationRequest(session, event, AgentContext(emptySet(), emptyMap()), "hi"))
+        assertEquals(JsonPrimitive("gpt-test-1"), Json.parseToJsonElement(seen.single().body).jsonObject["model"])
+    }
+
+    @Test fun defaultModelIsGpt5() = runTest {
+        val (client, seen) = captured()
+        client.respond(ConversationRequest(session, event, AgentContext(emptySet(), emptyMap()), "hi"))
+        assertEquals(JsonPrimitive("gpt-5"), Json.parseToJsonElement(seen.single().body).jsonObject["model"])
+    }
+
+    @Test fun requestTimeoutIs90Seconds() = runTest {
+        val (client, seen) = captured()
+        client.respond(ConversationRequest(session, event, AgentContext(emptySet(), emptyMap()), "hi"))
+        assertEquals(90_000, seen.single().timeoutMillis)
+    }
+
+    @Test fun voiceChannelUsesLowReasoningEffort() = runTest {
+        val (client, seen) = captured()
+        client.respond(ConversationRequest(sessionOn("VOICE"), event, AgentContext(emptySet(), emptyMap()), "hi"))
+        val reasoning = Json.parseToJsonElement(seen.single().body).jsonObject["reasoning"]?.jsonObject
+        assertEquals(JsonPrimitive("low"), reasoning?.get("effort"))
+    }
+
+    @Test fun textChannelOmitsReasoning() = runTest {
+        val (client, seen) = captured()
+        client.respond(ConversationRequest(sessionOn("TELEGRAM"), event, AgentContext(emptySet(), emptyMap()), "hi"))
+        assertFalse(Json.parseToJsonElement(seen.single().body).jsonObject.containsKey("reasoning"))
+    }
+
+    @Test fun unknownModelErrorIsReported() = runTest {
+        val (client, _) = captured(model = { "gpt-x" }) {
+            OpenAiHttpResponse(404, """{"error":{"message":"The model `gpt-x` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}""")
+        }
+        val error = runCatching { client.respond(ConversationRequest(session, event, AgentContext(emptySet(), emptyMap()), "hi")) }.exceptionOrNull()
+        val provider = error as OpenAiProviderException
+        assertEquals(com.fsaint.androidagent.model.ToolError.NOT_FOUND, provider.error)
+        assertEquals("model gpt-x unavailable", provider.detail)
+    }
+
+    @Test fun modelIdValidation() {
+        listOf("gpt-5", "gpt-5-mini", "gpt-4.1", "o4-mini").forEach { assertTrue(isValidOpenAiModelId(it), it) }
+        listOf("", "GPT-5", "gpt 5", "-gpt", "a".repeat(65), "gpt/5").forEach { assertFalse(isValidOpenAiModelId(it), it) }
+    }
+
     private class FakeTransport(private val responder: (OpenAiHttpRequest) -> OpenAiHttpResponse) : OpenAiHttpTransport {
         override suspend fun execute(request: OpenAiHttpRequest): OpenAiHttpResponse = responder(request)
     }

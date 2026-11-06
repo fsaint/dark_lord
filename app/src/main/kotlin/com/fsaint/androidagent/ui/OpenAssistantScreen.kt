@@ -42,6 +42,8 @@ fun OpenAssistantScreen(
     onOpenNotificationListenerSettings: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onSaveOpenAiKey: (String) -> Unit = {},
+    currentModel: String = "",
+    onSaveModel: (String) -> Unit = {},
     onSaveTelegramToken: (String) -> Unit = {},
     onSaveTelegramOwnerChatId: (String) -> Unit = {},
     onOpenMcpSettings: () -> Unit = {},
@@ -53,6 +55,7 @@ fun OpenAssistantScreen(
     onOpenChats: () -> Unit = {},
 ) {
     var apiKey by remember { mutableStateOf("") }
+    var model by remember(currentModel) { mutableStateOf(currentModel) }
     var telegramToken by remember { mutableStateOf("") }
     var telegramOwnerChatId by remember { mutableStateOf("") }
     DarkLordTheme {
@@ -90,6 +93,15 @@ fun OpenAssistantScreen(
                             singleLine = true,
                         )
                         Button(onClick = { onSaveOpenAiKey(apiKey); apiKey = "" }, modifier = Modifier.fillMaxWidth(), enabled = apiKey.isNotBlank()) { Text("Save model key") }
+                        OutlinedTextField(
+                            value = model,
+                            onValueChange = { model = it },
+                            label = { Text("OpenAI model") },
+                            placeholder = { Text("gpt-5") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        Button(onClick = { onSaveModel(model) }, modifier = Modifier.fillMaxWidth(), enabled = model.isNotBlank() && model.trim() != currentModel) { Text("Save model") }
                         OutlinedTextField(
                             value = telegramToken,
                             onValueChange = { telegramToken = it },

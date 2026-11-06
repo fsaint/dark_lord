@@ -270,7 +270,8 @@ class DarkLordApplication : Application() {
     private val runtimeCoordinator by lazy {
         AgentRuntimeCoordinator(telegramUpdatesLifecycle, serviceOwnedRuntimeWork)
     }
-    private val conversationModel by lazy { OpenAiHttpClient(UrlConnectionOpenAiTransport(), openAiCredentials) }
+    val modelSettings by lazy { ModelSettings(this) }
+    private val conversationModel by lazy { OpenAiHttpClient(UrlConnectionOpenAiTransport(), openAiCredentials, model = modelSettings::model) }
     private val conversationHarness by lazy {
         ConversationHarness(
             conversationModel,
@@ -648,6 +649,11 @@ class DarkLordApplication : Application() {
     suspend fun saveOpenAiApiKey(value: String): CredentialOutcome {
         val owner = principals.owner() ?: return CredentialOutcome.DENIED
         return openAiCredentials.set(owner, value)
+    }
+
+    suspend fun saveOpenAiModel(value: String): Boolean {
+        val owner = principals.owner() ?: return false
+        return modelSettings.setModel(owner, value)
     }
 
     suspend fun saveTelegramBotToken(value: String): CredentialOutcome {

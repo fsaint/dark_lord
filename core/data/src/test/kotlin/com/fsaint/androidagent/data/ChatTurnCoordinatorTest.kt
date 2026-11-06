@@ -52,6 +52,19 @@ class ChatTurnCoordinatorTest {
             assertEquals(listOf("Look", "A cup"), store.messages("owner", chat.id).map { it.text })
         } finally { db.close() }
     }
+    @Test fun unknownModelErrorIsShownInChat() = runTest {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val store = ChatRepository(db)
+            val chat = store.outside("owner")
+            val turns = ChatTurnCoordinator(store, { null }, {}, {}, {
+                throw OpenAiProviderException(ToolError.NOT_FOUND, "model gpt-x unavailable")
+            })
+            assertFailsWith<OpenAiProviderException> { turns.run(request("m1", "hi"), chat.id) }
+            assertEquals("The configured model is unavailable (model gpt-x unavailable). Change the model in Settings.",
+                store.messages("owner", chat.id).last().text)
+        } finally { db.close() }
+    }
     private fun request(id: String, text: String, channel: String = "VOICE") = ConversationRequest(
         ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), channel),
         AgentEvent(id, "chat", "local", 0, emptyMap()), AgentContext(emptySet(), emptyMap()), text)

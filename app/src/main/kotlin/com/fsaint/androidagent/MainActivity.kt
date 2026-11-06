@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             var settingsOpen by rememberSaveable { mutableStateOf(intent.getBooleanExtra("settings", false)) }
             val chatScreenState = rememberSaveableStateHolder()
             var localChatApiEnabled by remember { mutableStateOf(darkLordApplication.isLocalChatApiEnabled) }
+            var currentModel by remember { mutableStateOf(darkLordApplication.modelSettings.model()) }
             BackHandler(settingsOpen && !mcpSettingsOpen && !diagnosticsOpen && !principalSettingsOpen) { settingsOpen = false }
             if (!settingsOpen) {
                 chatScreenState.SaveableStateProvider("chats") {
@@ -135,6 +136,14 @@ class MainActivity : ComponentActivity() {
                                 CredentialOutcome.FAILED -> "Could not save the API key."
                             }
                             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    currentModel = currentModel,
+                    onSaveModel = { value ->
+                        lifecycleScope.launch {
+                            val saved = darkLordApplication.saveOpenAiModel(value)
+                            if (saved) currentModel = darkLordApplication.modelSettings.model()
+                            Toast.makeText(this@MainActivity, if (saved) "Model set to ${value.trim()}." else "Model id rejected. Use an id like gpt-5.", Toast.LENGTH_LONG).show()
                         }
                     },
                     onSaveTelegramToken = { value ->

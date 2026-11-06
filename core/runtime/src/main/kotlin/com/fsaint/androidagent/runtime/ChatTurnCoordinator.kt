@@ -86,9 +86,15 @@ class ChatTurnCoordinator(
         } catch (error: Exception) {
             val state = if (error is CancellationException && error !is TimeoutCancellationException) "INTERRUPTED" else "FAILED"
             withContext(NonCancellable) {
-                store.finish(ownerId, id, if (state == "FAILED") "Could not finish this request. Check connectivity and try again; any saved photo is still in this chat." else "", state)
+                store.finish(ownerId, id, if (state == "FAILED") failureText(error) else "", state)
             }
             throw error
         }
+    }
+
+    private fun failureText(error: Exception): String {
+        val detail = (error as? OpenAiProviderException)?.detail
+        return if (detail != null && detail.startsWith("model ")) "The configured model is unavailable ($detail). Change the model in Settings."
+            else "Could not finish this request. Check connectivity and try again; any saved photo is still in this chat."
     }
 }
