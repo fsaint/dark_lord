@@ -10,7 +10,7 @@ Enable **Local chat API** in Dark Lord, then run:
 python3 tools/chat_api_test.py --report /private/tmp/chat-api-report.json
 ```
 
-The default URL is `http://dark-lord.curl-newton.ts.net:8765`. Override it with `--url`. For an ADB-forwarded connection, use `--url http://127.0.0.1:8765` after forwarding the device's port 8765.
+The API listens only on the phone's loopback interface (debug builds). Run `adb forward tcp:8765 tcp:8765`; the default URL is `http://127.0.0.1:8765`.
 
 Select cases with repeatable `--case` arguments:
 

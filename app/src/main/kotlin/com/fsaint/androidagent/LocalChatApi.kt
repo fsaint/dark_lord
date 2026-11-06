@@ -9,8 +9,6 @@ import kotlinx.coroutines.withTimeout
 import java.io.InputStream
 import java.io.OutputStreamWriter
 import java.net.InetAddress
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 
@@ -18,17 +16,22 @@ import java.net.Socket
 class LocalChatApi(
     private val scope: CoroutineScope,
     private val port: Int = DEFAULT_PORT,
-    private val listenAddress: InetAddress? = null,
+    private val maxConcurrent: Int = 2,
     private val handler: suspend (String) -> LocalChatReply,
 ) {
     @Volatile private var server: ServerSocket? = null
     private var job: Job? = null
 
+    private val inFlight = kotlinx.coroutines.sync.Semaphore(maxConcurrent)
+
     val isRunning: Boolean get() = server?.isClosed == false
+
+    /** The address actually bound; always loopback. Reach it from a computer with `adb forward`. */
+    val boundAddress: InetAddress? get() = server?.inetAddress
 
     @Synchronized fun start() {
         if (isRunning) return
-        val socket = ServerSocket(port, 16, listenAddress ?: bindAddress())
+        val socket = ServerSocket(port, 16, InetAddress.getLoopbackAddress())
         server = socket
         job = scope.launch(Dispatchers.IO) {
             try {
@@ -78,8 +81,10 @@ class LocalChatApi(
             val body = bytes.toString(Charsets.UTF_8)
             val response = when {
                 requestLine.startsWith("GET /health ") -> json(200, "{\"ok\":true,\"running\":true}")
-                requestLine.startsWith("POST /chat ") -> runCatching { json(200, withTimeout(REQUEST_TIMEOUT_MS) { handler(body) }.toJson()) }
-                    .getOrElse { json(500, "{\"error\":${quote(it.message ?: "request failed")}}") }
+                requestLine.startsWith("POST /chat ") -> if (!inFlight.tryAcquire()) json(429, "{\"error\":\"busy\"}") else try {
+                    runCatching { json(200, withTimeout(REQUEST_TIMEOUT_MS) { handler(body) }.toJson()) }
+                        .getOrElse { json(500, "{\"error\":${quote(it.message ?: "request failed")}}") }
+                } finally { inFlight.release() }
                 else -> json(404, "{\"error\":\"not found\"}")
             }
             OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8).use { writer -> writer.write(response); writer.flush() }
@@ -101,15 +106,6 @@ class LocalChatApi(
     private fun json(status: Int, body: String): String = "HTTP/1.1 $status ${if (status == 200) "OK" else "Error"}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body"
     private fun quote(value: String): String = buildString { append('"'); value.forEach { c -> when (c) { '\\' -> append("\\\\"); '"' -> append("\\\""); '\n' -> append("\\n"); '\r' -> append("\\r"); '\t' -> append("\\t"); else -> append(c) } }; append('"') }
 
-    private fun bindAddress(): InetAddress = NetworkInterface.getNetworkInterfaces()?.toList()
-        ?.asSequence()
-        ?.flatMap { it.inetAddresses.toList().asSequence() }
-        ?.filterIsInstance<Inet4Address>()
-        ?.firstOrNull { address ->
-            val bytes = address.address
-            bytes[0].toInt() and 0xff == 100 && (bytes[1].toInt() and 0xff) in 64..127
-        }
-        ?: InetAddress.getLoopbackAddress()
 
     companion object { const val DEFAULT_PORT = 8765; private const val MAX_BODY_BYTES = 64 * 1024; private const val REQUEST_TIMEOUT_MS = 120_000L }
 }

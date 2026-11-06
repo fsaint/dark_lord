@@ -6,6 +6,8 @@ import com.fsaint.androidagent.model.ToolResult
 import com.fsaint.androidagent.model.VerificationState
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
@@ -15,6 +17,7 @@ import java.util.ArrayDeque
 /** Bounded, read-only browser operations for the agent. */
 class BrowserTools(
     private val maxBytes: Int = 512 * 1024,
+    private val resolve: (String) -> List<InetAddress> = { host -> InetAddress.getAllByName(host).toList() },
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     init { require(maxBytes in 1..4 * 1024 * 1024) }
@@ -43,6 +46,11 @@ class BrowserTools(
         val visited = mutableSetOf<URI>()
         for (redirects in 0..5) {
             if (!visited.add(uri)) return failure(ToolError.NETWORK_ERROR, "The page has a redirect loop.")
+            val addresses = runCatching { resolve(uri.host) }.getOrNull()
+                ?: return failure(ToolError.NETWORK_ERROR, "Could not resolve ${uri.host}. Check the address or connectivity.", true)
+            if (addresses.isEmpty() || !addresses.all(::isPublicAddress)) {
+                return failure(ToolError.SCOPE_DENIED, PRIVATE_ADDRESS_MESSAGE)
+            }
             var connection: HttpURLConnection? = null
             try {
                 val active = connect(uri.toURL()).also { connection = it }
@@ -169,4 +177,18 @@ class BrowserTools(
     }
 
     data class Page(val url: String, val text: String, val links: List<String>, val truncated: Boolean = false)
+}
+
+private const val PRIVATE_ADDRESS_MESSAGE = "Private network addresses are not reachable from the browser tool."
+
+/** True only for globally routable unicast addresses; blocks loopback, LAN, link-local and tailnet ranges. */
+internal fun isPublicAddress(address: InetAddress): Boolean {
+    if (address.isLoopbackAddress || address.isAnyLocalAddress || address.isLinkLocalAddress ||
+        address.isSiteLocalAddress || address.isMulticastAddress) return false
+    val bytes = address.address.map { it.toInt() and 0xff }
+    return if (address is Inet4Address) {
+        bytes[0] != 0 && !(bytes[0] == 100 && bytes[1] in 64..127)
+    } else {
+        (bytes[0] and 0xfe) != 0xfc
+    }
 }

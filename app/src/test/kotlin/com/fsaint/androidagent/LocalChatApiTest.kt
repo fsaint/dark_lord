@@ -3,6 +3,7 @@ package com.fsaint.androidagent
 import com.fsaint.androidagent.model.*
 import com.fsaint.androidagent.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 import java.net.ServerSocket
@@ -18,7 +19,7 @@ class LocalChatApiTest {
         )), 1, listOf(call), ConversationStopReason.FINAL_RESPONSE)
         val port = ServerSocket(0).use { it.localPort }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val api = LocalChatApi(scope, port, java.net.InetAddress.getLoopbackAddress()) { input ->
+        val api = LocalChatApi(scope, port) { input ->
             assertEquals("List MCP servers — please", input)
             LocalChatReply.from(result)
         }
@@ -45,5 +46,42 @@ class LocalChatApiTest {
             assertFalse(response.contains("DO_NOT_EXPOSE"))
             assertFalse(response.contains("PRIVATE_PAYLOAD"))
         } finally { api.stop(); scope.cancel() }
+    }
+
+    @Test fun serverBindsLoopbackOnly() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val api = LocalChatApi(scope, ServerSocket(0).use { it.localPort }) { error("unused") }
+        try {
+            api.start()
+            assertTrue(assertNotNull(api.boundAddress).isLoopbackAddress)
+        } finally { api.stop(); scope.cancel() }
+    }
+
+    @Test fun thirdConcurrentRequestGets429() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val entered = Channel<Unit>(Channel.UNLIMITED)
+        val port = ServerSocket(0).use { it.localPort }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val api = LocalChatApi(scope, port, maxConcurrent = 2) {
+            entered.send(Unit); release.await()
+            LocalChatReply.from(ConversationResult("ok", ConversationTranscript(), 1, emptyList(), ConversationStopReason.FINAL_RESPONSE))
+        }
+        try {
+            api.start()
+            val slow = List(2) { async(Dispatchers.IO) { post(port, "hold") } }
+            repeat(2) { withTimeout(5_000) { entered.receive() } }
+            val third = withContext(Dispatchers.IO) { post(port, "third") }
+            assertTrue(third.startsWith("HTTP/1.1 429"), third)
+            release.complete(Unit)
+            slow.awaitAll().forEach { assertTrue(it.startsWith("HTTP/1.1 200"), it) }
+        } finally { api.stop(); scope.cancel() }
+    }
+
+    private fun post(port: Int, text: String): String = Socket("127.0.0.1", port).use { socket ->
+        socket.soTimeout = 10_000
+        val body = text.toByteArray()
+        socket.getOutputStream().write("POST /chat HTTP/1.1\r\nContent-Length: ${body.size}\r\n\r\n".toByteArray() + body)
+        socket.getOutputStream().flush()
+        socket.getInputStream().bufferedReader().readText()
     }
 }

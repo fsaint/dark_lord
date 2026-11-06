@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     onOpenBackgroundRuntimeSettings = ::openBackgroundRuntimeSettings,
                     onOpenRuntimeNotificationSettings = ::openRuntimeNotificationSettings,
                     localChatApiEnabled = localChatApiEnabled,
+                    localChatApiAvailable = darkLordApplication.isDebugBuild,
                     onLocalChatApiEnabledChange = { enabled -> darkLordApplication.setLocalChatApiEnabled(enabled); localChatApiEnabled = enabled },
                     onSaveOpenAiKey = { value ->
                         lifecycleScope.launch {

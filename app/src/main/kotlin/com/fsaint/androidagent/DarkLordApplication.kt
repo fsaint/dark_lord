@@ -388,7 +388,7 @@ class DarkLordApplication : Application() {
 
     private fun initializeCredentialRuntime() {
         chatRecovery
-        if (localChatPreferences.getBoolean("enabled", false)) localChatApi.start()
+        if (isDebugBuild && localChatPreferences.getBoolean("enabled", false)) localChatApi.start()
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         applicationScope.launch {
             mcpCatalog += durableState.mcpConfigurations().map { it.id }
@@ -426,7 +426,11 @@ class DarkLordApplication : Application() {
 
     val isLocalChatApiEnabled: Boolean get() = localChatApi.isRunning
 
+    /** The unauthenticated local API exists only in debuggable builds. */
+    val isDebugBuild: Boolean get() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     fun setLocalChatApiEnabled(enabled: Boolean) {
+        if (!isDebugBuild) return
         localChatPreferences.edit().putBoolean("enabled", enabled).apply()
         if (enabled) localChatApi.start() else localChatApi.stop()
     }

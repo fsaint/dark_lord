@@ -48,6 +48,7 @@ fun OpenAssistantScreen(
     onOpenBackgroundRuntimeSettings: () -> Unit = {},
     onOpenRuntimeNotificationSettings: () -> Unit = {},
     localChatApiEnabled: Boolean = false,
+    localChatApiAvailable: Boolean = false,
     onLocalChatApiEnabledChange: (Boolean) -> Unit = {},
     onOpenChats: () -> Unit = {},
 ) {
@@ -133,7 +134,7 @@ fun OpenAssistantScreen(
                     onOpenNotificationSettings = onOpenRuntimeNotificationSettings,
                 )
                 OutlinedButton(onClick = onOpenMcpSettings, modifier = Modifier.fillMaxWidth()) { Text("MCP server settings") }
-                Card(modifier = Modifier.fillMaxWidth()) {
+                if (localChatApiAvailable) Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Local chat API", style = MaterialTheme.typography.titleLarge)
                         Text("Development-only HTTP chat on 127.0.0.1:8765. No authentication. Use adb port forwarding for testing and turn it off when finished.", color = MaterialTheme.colorScheme.onSurfaceVariant)

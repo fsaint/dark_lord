@@ -5,14 +5,15 @@ description: Use when validating Dark Lord on an Android device through its loca
 
 # Dark Lord Device Testing
 
-Use the repository’s black-box API suite for repeatable device validation. The suite is intentionally owner-scoped and the local API has no authentication, so only run it on a dedicated test phone or a private Tailscale network.
+Use the repository’s black-box API suite for repeatable device validation. The suite is intentionally owner-scoped and the local API has no authentication. It exists only in debug builds and listens on the phone's loopback interface; reach it with `adb forward`.
 
 ## Preconditions
 
 - Confirm the device is connected: `adb devices`.
 - Build and install the current debug APK: `./gradlew :app:installDebug --no-daemon --max-workers=2`.
-- Launch Dark Lord and enable **Local chat API** in the app. Verify it with:
-  `curl http://dark-lord.curl-newton.ts.net:8765/health`.
+- Launch Dark Lord (debug build) and enable **Local chat API** in the app. The API binds only
+  to the phone's loopback address, so forward it over USB:
+  `adb forward tcp:8765 tcp:8765`, then verify `curl http://127.0.0.1:8765/health`.
 - Confirm the owner, OpenAI key, and required Android permissions are configured.
 
 ## Run tests
@@ -21,7 +22,7 @@ From the repository root:
 
 ```bash
 python3 tools/chat_api_test.py \
-  --url http://dark-lord.curl-newton.ts.net:8765 \
+  --url http://127.0.0.1:8765 \
   --timeout 90 \
   --report /tmp/dark-lord-chat-api.json
 ```

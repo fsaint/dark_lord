@@ -354,7 +354,7 @@ def post(base_url, prompt, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description="Run Dark Lord's local chat API suite")
-    parser.add_argument("--url", default="http://dark-lord.curl-newton.ts.net:8765")
+    parser.add_argument("--url", default="http://127.0.0.1:8765")
     parser.add_argument("--include-side-effects", action="store_true")
     parser.add_argument("--case", action="append", dest="cases", help="case id to run (repeatable)")
     parser.add_argument("--timeout", type=float, default=90)
