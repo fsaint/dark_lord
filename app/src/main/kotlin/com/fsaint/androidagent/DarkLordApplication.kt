@@ -157,7 +157,10 @@ class DarkLordApplication : Application() {
     private val chatRecovery by lazy { applicationScope.async { chats.recover(); artifactStore.reconcileChatReferences(chats.attachmentReferences()) } }
     private val chatTurns by lazy {
         ChatTurnCoordinator(chats,
-            readImage = { id -> artifactStore.read(id)?.let { ConversationImage(it.first.mimeType, it.second) } },
+            readImage = { id -> artifactStore.read(id)?.takeIf { it.first.mimeType.startsWith("image/") }?.let {
+                val (mime, bytes) = PhotoDownscaler.toModelJpeg(it.second, it.first.mimeType)
+                ConversationImage(mime, bytes)
+            } },
             retain = { (id, ref) -> artifactStore.retain(id, "chat:$ref") },
             release = { (id, ref) -> artifactStore.release(id, "chat:$ref") },
             runModel = { request -> conversationHarness.run(request.copy(onToolResult = { index, call, result ->

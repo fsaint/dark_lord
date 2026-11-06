@@ -46,15 +46,19 @@ class ChatTurnCoordinator(
             val preceding = store.messages(ownerId, chatId).filter { it.requestId != id }
             val context = ChatContext.select(preceding + listOfNotNull(artifactId?.let { ChatMessage("current", id, Long.MAX_VALUE, "attachment", "", it) }), selectedArtifactId)
             var imageBytes = 0L
+            var imageCount = 0
             val notices = mutableListOf<String>()
             if (context.omitted) notices += "Some older messages or photos are omitted from this bounded context."
-            val images = context.artifactIds.mapNotNull { imageId ->
+            // The current photo is loaded first so an older selected photo can never crowd it out.
+            val ordered = (listOfNotNull(artifactId) + context.artifactIds).distinct()
+            val images = ordered.mapNotNull { imageId ->
                 val image = readImage(imageId)
-                if (image == null || imageBytes + image.bytes.size > 8_000_000) {
+                if (image == null || imageBytes + image.bytes.size > ImageBudget.MAX_BYTES || imageCount >= ImageBudget.MAX_IMAGES) {
                     notices += "Photo $imageId is unavailable in this request. Do not claim to see it."
                     null
                 } else {
                     imageBytes += image.bytes.size
+                    imageCount += 1
                     val label = when (imageId) {
                         artifactId -> "New photo captured for the current request: $imageId"
                         selectedArtifactId -> "Previously captured photo explicitly selected for reference: $imageId"
@@ -63,7 +67,7 @@ class ChatTurnCoordinator(
                     imageId to image.copy(label = label)
                 }
             }.toMap()
-            val result = withTimeout(120_000) {
+            val result = withTimeout(ImageBudget.CHAT_TURN_TIMEOUT_MS) {
                 runModel(request.copy(
                     transcript = ConversationTranscript(), image = artifactId?.let { images[it] },
                     currentArtifactId = artifactId ?: selectedArtifactId,

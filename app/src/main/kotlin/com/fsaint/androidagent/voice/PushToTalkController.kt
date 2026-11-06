@@ -38,7 +38,7 @@ class PushToTalkController(
     private val speaker: Speaker,
     private val scope: CoroutineScope,
     private val finalizeTimeoutMs: Long = 5_000,
-    private val replyTimeoutMs: Long = 60_000,
+    private val replyTimeoutMs: Long = 120_000,
     private val readinessTimeoutMs: Long = 5_000,
     private val recoveryDelayMs: Long = 300,
     private val diagnostic: (String) -> Unit = {},

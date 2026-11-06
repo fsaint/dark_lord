@@ -65,6 +65,44 @@ class ChatTurnCoordinatorTest {
                 store.messages("owner", chat.id).last().text)
         } finally { db.close() }
     }
+    @Test fun photoRequestCarriesAtMostThreeImagesWithinBudget() = runTest {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val store = ChatRepository(db)
+            val chat = store.outside("owner")
+            val seen = mutableListOf<ConversationRequest>()
+            val big = ByteArray(900_000) { 1 }
+            val turns = ChatTurnCoordinator(store, { ConversationImage("image/jpeg", big) }, {}, {}, {
+                seen += it; ConversationResult("ok", ConversationTranscript(), 1, emptyList(), ConversationStopReason.FINAL_RESPONSE)
+            })
+            turns.run(request("p1", "first", "CAPTURE"), chat.id, "photo-1")
+            turns.run(request("p2", "second", "CAPTURE"), chat.id, "photo-2")
+            turns.run(request("p3", "third", "CAPTURE"), chat.id, "photo-3", selectedArtifactId = "photo-1")
+            val last = seen.last()
+            val images = listOfNotNull(last.image) + last.chatImages
+            assertTrue(images.size <= ImageBudget.MAX_IMAGES)
+            assertTrue(images.sumOf { it.bytes.size } <= ImageBudget.MAX_BYTES)
+        } finally { db.close() }
+    }
+
+    @Test fun currentPhotoAlwaysFirst() = runTest {
+        val db = AgentDatabaseTestFactory.inMemory(ApplicationProvider.getApplicationContext())
+        try {
+            val store = ChatRepository(db)
+            val chat = store.outside("owner")
+            val seen = mutableListOf<ConversationRequest>()
+            val turns = ChatTurnCoordinator(store, { id -> ConversationImage("image/jpeg", ByteArray(1_000_000) { 1 }, id) }, {}, {}, {
+                seen += it; ConversationResult("ok", ConversationTranscript(), 1, emptyList(), ConversationStopReason.FINAL_RESPONSE)
+            })
+            turns.run(request("p1", "first", "CAPTURE"), chat.id, "old-photo")
+            turns.run(request("p2", "compare with the old one", "CAPTURE"), chat.id, "new-photo", selectedArtifactId = "old-photo")
+            val last = seen.last()
+            assertNotNull(last.image)
+            assertTrue(last.image!!.label.orEmpty().contains("new-photo"))
+            assertTrue(last.historyNotice.contains("old-photo"))
+        } finally { db.close() }
+    }
+
     private fun request(id: String, text: String, channel: String = "VOICE") = ConversationRequest(
         ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), channel),
         AgentEvent(id, "chat", "local", 0, emptyMap()), AgentContext(emptySet(), emptyMap()), text)

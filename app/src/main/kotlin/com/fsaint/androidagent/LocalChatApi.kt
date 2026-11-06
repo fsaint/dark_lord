@@ -107,5 +107,5 @@ class LocalChatApi(
     private fun quote(value: String): String = buildString { append('"'); value.forEach { c -> when (c) { '\\' -> append("\\\\"); '"' -> append("\\\""); '\n' -> append("\\n"); '\r' -> append("\\r"); '\t' -> append("\\t"); else -> append(c) } }; append('"') }
 
 
-    companion object { const val DEFAULT_PORT = 8765; private const val MAX_BODY_BYTES = 64 * 1024; private const val REQUEST_TIMEOUT_MS = 120_000L }
+    companion object { const val DEFAULT_PORT = 8765; private const val MAX_BODY_BYTES = 64 * 1024; private const val REQUEST_TIMEOUT_MS = 250_000L }
 }

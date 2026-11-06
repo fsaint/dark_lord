@@ -14,7 +14,7 @@ internal class PhotoConversationRunner<T>(
     private val analyze: suspend (T) -> String,
     private val publish: (PhotoConversationState) -> Unit,
     private val speak: suspend (String) -> Unit,
-    private val timeoutMillis: Long = 120_000,
+    private val timeoutMillis: Long = com.fsaint.androidagent.runtime.ImageBudget.CHAT_TURN_TIMEOUT_MS + 15_000,
 ) {
     suspend fun run() {
         val answer = try {
