@@ -6,7 +6,7 @@ plugins {
 }
 
 kotlin {
-    jvmToolchain(23)
+    jvmToolchain(21)
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
