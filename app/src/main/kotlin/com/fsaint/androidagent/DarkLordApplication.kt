@@ -40,7 +40,9 @@ import com.fsaint.androidagent.capabilities.telephony.AgentInCallServiceDependen
 import com.fsaint.androidagent.capabilities.telephony.CallEventSink
 import com.fsaint.androidagent.capabilities.telephony.CallUiLauncher
 import com.fsaint.androidagent.communications.CommunicationsDispatcher
-import com.fsaint.androidagent.communications.CommunicationsReplySender
+import com.fsaint.androidagent.communications.ChannelReplyRouter
+import com.fsaint.androidagent.communications.EventRoute
+import com.fsaint.androidagent.communications.routeEvent
 import com.fsaint.androidagent.communications.AndroidPhoneNumberNormalizer
 import com.fsaint.androidagent.communications.OwnerSmsCommandHandler
 import com.fsaint.androidagent.communications.OwnerSmsCommandProcessor
@@ -316,14 +318,15 @@ class DarkLordApplication : Application() {
         )
     }
     private val replies: com.fsaint.androidagent.runtime.ReplySender by lazy {
-        VoiceResponder(
-            voiceTurn,
-            fallback = object : com.fsaint.androidagent.runtime.ReplySender {
+        val noFallback = object : com.fsaint.androidagent.runtime.ReplySender {
+            override suspend fun send(channel: String, recipient: String, text: String) = Unit
+        }
+        ChannelReplyRouter(
+            voice = VoiceResponder(voiceTurn, fallback = noFallback),
+            telegram = telegramReplies,
+            sms = object : com.fsaint.androidagent.runtime.ReplySender {
                 override suspend fun send(channel: String, recipient: String, text: String) {
-                    when (channel) {
-                        "TELEGRAM" -> telegramReplies.send(channel, recipient, text)
-                        else -> smsCapability.replySender.send(recipient, text)
-                    }
+                    smsCapability.replySender.send(recipient, text)
                 }
             },
         )
@@ -684,16 +687,37 @@ class DarkLordApplication : Application() {
     }
 
     private suspend fun dispatchNow(event: AgentEvent, channel: String) {
-        if (channel == "SMS" && event.type == "sms.received" && event.payload["body"].isAdministrativeCommand()) {
-            val normalizedSource = phoneNumbers.normalize(event.source)
-            val sender = principals.lookup(normalizedSource)
-                ?: Principal("unknown:$normalizedSource", normalizedSource, PrincipalRole.UNKNOWN)
-            ownerCommandProcessor.process(sender, event)
-        } else if (channel == "SMS" && event.type in SMS_TRANSPORT_EVENTS) {
-            recordSmsTransportEvidence(event)
-        } else {
-            dispatcher.dispatch(event, channel)
+        when (routeEvent(channel, event)) {
+            EventRoute.OWNER_COMMAND -> {
+                val normalizedSource = phoneNumbers.normalize(event.source)
+                val sender = principals.lookup(normalizedSource)
+                    ?: Principal("unknown:$normalizedSource", normalizedSource, PrincipalRole.UNKNOWN)
+                ownerCommandProcessor.process(sender, event)
+            }
+            EventRoute.SMS_TRANSPORT -> recordSmsTransportEvidence(event)
+            EventRoute.RECORD_ONLY -> recordWithoutConversation(event, channel)
+            EventRoute.CONVERSATION -> dispatcher.dispatch(event, channel)
         }
+    }
+
+    /** Notifications and call state are evidence only: they never run the model or send a reply. */
+    private suspend fun recordWithoutConversation(event: AgentEvent, channel: String) {
+        eventStore.enqueue(event)
+        auditStore.append(
+            AuditRecord(
+                id = "${event.id}:recorded",
+                occurredAtEpochMs = event.occurredAtEpochMs,
+                eventId = event.id,
+                principalId = "${channel.lowercase()}:${event.source}",
+                scopeId = "unknown",
+                sessionId = "${channel.lowercase()}:${event.source}:$channel",
+                tool = event.type,
+                authorization = AuthorizationDecision.ALLOW,
+                verification = VerificationState.UNVERIFIED,
+                result = "recorded",
+            ),
+        )
+        eventStore.markCompleted(event.id)
     }
 
     private fun ownerStatus(): String {
@@ -735,17 +759,10 @@ class DarkLordApplication : Application() {
             android.Manifest.permission.READ_CALL_LOG,
             android.Manifest.permission.CALL_PHONE,
         )
-        val SMS_TRANSPORT_EVENTS = setOf("sms.sent", "sms.delivered")
         val SERVICE_OWNED_CHANNELS = setOf("SMS", "NOTIFICATION", "TELEGRAM")
     }
 }
 
-private fun String?.isAdministrativeCommand(): Boolean = this?.trim()?.let { command ->
-    command.equals("STATUS", ignoreCase = true) ||
-        command.startsWith("KNOWN ", ignoreCase = true) ||
-        command.startsWith("APPROVE ", ignoreCase = true) ||
-        command.startsWith("REJECT ", ignoreCase = true)
-} == true
 
 internal fun isNotificationListenerEnabled(packageName: String, enabledListeners: String?): Boolean =
     enabledListeners
