@@ -27,7 +27,40 @@ class SmsProviderWriterTest {
         persistAndPublish(DELIVER, listOf(InboundSms("+14155550100", "part one ", 1_000), InboundSms("+14155550100", "part two", 1_000)), null, provider, sink)
 
         assertEquals(listOf(Row(SmsBox.INBOX, "+14155550100", "part one part two", 1_000, null)), rows)
-        assertEquals(listOf("sms:default:1000:+14155550100:0", "sms:default:1000:+14155550100:1"), published.map { it.id })
+        assertEquals(listOf("part one part two"), published.map { it.payload["body"] })
+    }
+
+    @Test
+    fun differentTextsInTheSameSecondAreSeparateMessagesButRedeliveryIsNot() {
+        listOf("first", "second", "second").forEach {
+            persistAndPublish(DELIVER, listOf(InboundSms("+14155550100", it, 1_000)), null, provider, sink)
+        }
+
+        assertEquals(2, published.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun everyTextIsHandledExactlyOnceWhicheverAppIsTheDefault() {
+        assertEquals(listOf(DELIVER), listOf(DELIVER, RECEIVED).filter { shouldHandleInbound(it, isDefaultSmsApp = true) })
+        // Android does not send SMS_DELIVER to an app that is not the default.
+        assertTrue(shouldHandleInbound(RECEIVED, isDefaultSmsApp = false))
+        assertTrue(!shouldHandleInbound("other", isDefaultSmsApp = false))
+    }
+
+    @Test
+    fun longReplyIsCutAtTheSmsLimitAndSaysSo() {
+        assertEquals("short", boundedSmsBody("short"))
+        val cut = boundedSmsBody("word ".repeat(1_000))
+        assertTrue(cut.length <= MAX_SMS_REPLY_CHARS)
+        assertTrue(cut.endsWith("ask for the rest)"))
+    }
+
+    @Test
+    fun replyCountsAsSentOnlyWhenEveryPartWasSent() {
+        val ok = SmsPartTracker(2)
+        assertEquals(null, ok.record(true)); assertEquals(true, ok.record(true))
+        val failed = SmsPartTracker(2)
+        assertEquals(null, failed.record(false)); assertEquals(false, failed.record(true))
     }
 
     @Test

@@ -82,7 +82,7 @@ class AgentRuntime(
         plainModelFailure(error)?.let { return it }
         return when {
             provider?.detail?.startsWith("model ") == true -> "The configured model is unavailable$detail. Change the model in Settings."
-            provider?.error == ToolError.PERMISSION_REQUIRED -> "The owner API key was rejected by OpenAI$detail."
+            provider?.error == ToolError.PERMISSION_REQUIRED -> "The owner API key was rejected by ${provider.provider}$detail."
             provider?.error == ToolError.NETWORK_ERROR -> "The conversational model request failed$detail."
             provider?.error == ToolError.NOT_FOUND -> "The conversational model returned an unreadable response."
             else -> "I couldn't finish that request (${error.diagnosticMessage()})."

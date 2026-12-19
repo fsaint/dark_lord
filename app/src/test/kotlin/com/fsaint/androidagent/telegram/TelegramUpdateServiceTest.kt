@@ -286,53 +286,6 @@ class TelegramUpdateServiceTest {
         assertTrue(applicationSupervisor.isCancelled)
     }
 
-    @Test
-    fun slowTurnDoesNotBlockNextTelegramPoll() = runTest {
-        val client = RecordingTelegramClient(listOf(TelegramUpdate(40, "42", "slow request")))
-        val checkpoints = RecordingCheckpointStore()
-        val recorded = mutableListOf<String>()
-        val turnScope = TestScope(StandardTestDispatcher(testScheduler))
-        val sink = DurableAsyncTelegramSink(
-            record = { recorded += it.id },
-            launch = { block -> turnScope.launch { block() } },
-            dispatch = { _, _ -> awaitCancellation() },
-            log = {},
-        )
-        val service = service(client, checkpoints, sink::accept)
-
-        service.pollOnce()
-        runCurrent()
-
-        assertEquals(listOf("telegram:40"), recorded)
-        assertEquals(listOf(41L), checkpoints.savedOffsets)
-        turnScope.cancel()
-    }
-
-    @Test
-    fun throwingTurnIsNotRetried() = runTest {
-        val client = RecordingTelegramClient(listOf(TelegramUpdate(50, "42", "fails")))
-        val checkpoints = RecordingCheckpointStore()
-        var dispatches = 0
-        val logs = mutableListOf<String>()
-        val turnScope = TestScope(StandardTestDispatcher(testScheduler))
-        val sink = DurableAsyncTelegramSink(
-            record = {},
-            launch = { block -> turnScope.launch { block() } },
-            dispatch = { _, _ -> dispatches++; error("model unavailable") },
-            log = { logs += it },
-        )
-        val service = service(client, checkpoints, sink::accept)
-
-        service.pollOnce()
-        turnScope.advanceUntilIdle()
-        service.pollOnce()
-        turnScope.advanceUntilIdle()
-
-        assertEquals(1, dispatches)
-        assertEquals(1, logs.size)
-        assertEquals(listOf(51L), checkpoints.savedOffsets)
-    }
-
     private fun TestScope.service(
         client: TelegramMessagingClient,
         checkpoints: TelegramUpdateCheckpointStore,
@@ -343,6 +296,7 @@ class TelegramUpdateServiceTest {
         eventSink = sink,
         checkpointStore = checkpoints,
         clock = { 100L },
+        log = {},
     )
 
     private class RecordingTelegramClient(

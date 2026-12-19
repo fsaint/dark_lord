@@ -57,7 +57,7 @@ class RoomConversationCheckpointStore(private val repository: DurableStateReposi
         val call = when (turn) { is ConversationTurn.AssistantTool -> turn.call; is ConversationTurn.ToolOutput -> turn.call; else -> null }
         if (call != null) { put("name", call.name); put("arguments", buildJsonObject { call.arguments.forEach { (key, value) -> put(key, value) } }) }
         when (turn) {
-            is ConversationTurn.AssistantTool -> { put("type", "A"); put("callId", turn.callId); put("argumentsJson", turn.argumentsJson) }
+            is ConversationTurn.AssistantTool -> { put("type", "A"); put("callId", turn.callId); put("argumentsJson", turn.argumentsJson); put("claudeContent", turn.claudeContent) }
             is ConversationTurn.AssistantFinal -> { put("type", "F"); put("text", turn.text) }
             is ConversationTurn.ToolOutput -> {
                 put("type", "O"); put("callId", turn.callId); put("payload", toolPayloadJson(turn.result.payload)); put("success", turn.result.success)
@@ -73,7 +73,7 @@ class RoomConversationCheckpointStore(private val repository: DurableStateReposi
             val callId = json["callId"]?.jsonPrimitive?.contentOrNull
             val call = ToolCall(json["name"]?.jsonPrimitive?.content.orEmpty(), (json["arguments"] as? JsonObject).orEmpty().mapValues { it.value.jsonPrimitive.content })
             return@runCatching when (json["type"]!!.jsonPrimitive.content) {
-                "A" -> ConversationTurn.AssistantTool(call, callId, json["argumentsJson"]?.jsonPrimitive?.contentOrNull)
+                "A" -> ConversationTurn.AssistantTool(call, callId, json["argumentsJson"]?.jsonPrimitive?.contentOrNull, json["claudeContent"]?.jsonPrimitive?.contentOrNull)
                 "F" -> ConversationTurn.AssistantFinal(json["text"]!!.jsonPrimitive.content)
                 "O" -> ConversationTurn.ToolOutput(call, com.fsaint.androidagent.model.ToolResult(
                     success = json["success"]!!.jsonPrimitive.boolean, payload = json["payload"]?.let { if (it is JsonPrimitive && it.isString) it.content else if (it is JsonNull) null else it },

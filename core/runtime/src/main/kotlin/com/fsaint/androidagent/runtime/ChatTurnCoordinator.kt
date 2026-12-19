@@ -17,13 +17,21 @@ class ChatTurnCoordinator(
         fun checkCurrent() { if (!current()) throw CancellationException("Interaction superseded") }
         checkCurrent()
         val previous = store.messages(ownerId, chatId)
+        var resumed = false
         store.request(ownerId, id)?.let {
             require(it.chatId == chatId) { "Request belongs to another chat" }
-            if (!preparedPhoto) return replayed(previous.firstOrNull { message -> message.requestId == id && message.role == "assistant" }?.text ?: "That request has already been handled.")
+            if (!preparedPhoto) {
+                previous.firstOrNull { message -> message.requestId == id && message.role == "assistant" }?.let { answer -> return replayed(answer.text) }
+                if (it.state == "INTERRUPTED" && request.session.channel in INBOX_CHANNELS) {
+                    // The inbox presents the same message again after a restart or stop. Answer it only if nothing can happen twice.
+                    resumed = withContext(NonCancellable) { store.resume(ownerId, id) }
+                    if (!resumed) return replayed(INTERRUPTED_TEXT)
+                } else return replayed(previous.lastOrNull { message -> message.requestId == id && message.role == "status" }?.text ?: "That request has already been handled.")
+            }
         }
         // Validate selection before adding input. Newly captured images are attached by trusted app code.
         ChatContext.select(previous, selectedArtifactId)
-        val began = if (preparedPhoto) {
+        val began = if (resumed) true else if (preparedPhoto) {
             val prepared = requireNotNull(store.request(ownerId, id))
             require(prepared.source == "CAPTURE" && prepared.state == "RUNNING" && artifactId != null && previous.any { it.requestId == id && it.artifactId == artifactId })
             true
@@ -94,6 +102,12 @@ class ChatTurnCoordinator(
             }
             throw error
         }
+    }
+
+    private companion object {
+        /** Only these redeliver; a cancelled voice or photo turn was superseded on purpose. */
+        val INBOX_CHANNELS = setOf("SMS", "TELEGRAM")
+        const val INTERRUPTED_TEXT = "I was interrupted while working on your last message and can't tell whether the last action finished, so I did not repeat it. Tell me if you want me to try again."
     }
 
     private fun replayed(text: String) = ConversationResult(text, ConversationTranscript(), 0, emptyList(), ConversationStopReason.FINAL_RESPONSE)

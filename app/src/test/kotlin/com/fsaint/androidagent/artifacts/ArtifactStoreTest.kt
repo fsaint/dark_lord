@@ -108,4 +108,14 @@ class ArtifactStoreTest {
 
         kotlin.test.assertFailsWith<IllegalArgumentException> { store.store(ByteArray(10), "image/jpeg") }
     }
+
+    @Test fun recordingLargerThanTheInMemoryLimitIsMovedInAndSurvivesRestart() {
+        val directory = Files.createTempDirectory("recordings").toFile()
+        val recording = Files.createTempFile("clip", ".mp4").toFile().apply { writeBytes(ByteArray(5_000)) }
+
+        val saved = ArtifactStore(directory, maxBytes = 1_000, maxFileBytes = 10_000).storeFile(recording, "video/mp4")
+
+        assertEquals(false, recording.exists())
+        assertEquals(5_000, ArtifactStore(directory, maxBytes = 1_000, maxFileBytes = 10_000).file(saved.id)?.second?.length())
+    }
 }

@@ -14,7 +14,6 @@ class DebugScreenTest {
     @Test fun diagnosticsShowsBoundedHealthSections() {
         compose.setContent { DebugScreen(DiagnosticsRepository(), onBack = {}) }
         compose.onNodeWithText("Diagnostics").assertIsDisplayed()
-        compose.onNodeWithText("Export redacted diagnostics").assertIsDisplayed()
-        compose.onNodeWithText("Read-only local health snapshot. Sensitive values are redacted.").assertIsDisplayed()
+        compose.onNodeWithText("Private values are hidden.").assertIsDisplayed()
     }
 }

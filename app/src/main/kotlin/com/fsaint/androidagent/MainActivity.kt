@@ -4,16 +4,16 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,17 +26,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.fsaint.androidagent.policy.Principal
-import com.fsaint.androidagent.ui.CommunicationsAccessStatus
-import com.fsaint.androidagent.ui.OpenAssistantScreen
-import com.fsaint.androidagent.ui.PrincipalSettingsScreen
-import com.fsaint.androidagent.ui.DebugScreen
-import com.fsaint.androidagent.ui.McpSettingsScreen
+import com.fsaint.androidagent.ui.*
 import com.fsaint.androidagent.data.McpConfigurationEntity
 import com.fsaint.androidagent.runtime.CredentialOutcome
 import com.fsaint.androidagent.chat.ChatsScreen
-import androidx.activity.compose.BackHandler
 
 class MainActivity : ComponentActivity() {
     private var entryVersion by mutableIntStateOf(0)
@@ -51,7 +49,14 @@ class MainActivity : ComponentActivity() {
 
     private val requestCapabilityPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { startBackgroundRuntimeWhenPermitted() }
+    ) { results ->
+        // After two refusals Android stops asking and answers "no" instantly; only its settings page can change that.
+        if (results.values.any { !it } && SystemClock.elapsedRealtime() - permissionsAskedAt < 500) {
+            tell("Allow it under Permissions.")
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        startBackgroundRuntimeWhenPermitted()
+    }
 
     private val requestRuntimeNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -66,10 +71,6 @@ class MainActivity : ComponentActivity() {
     private var runtimeNotificationPermissionRequested = false
 
     private val requestSmsRole = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { requestDialerRoleIfNeeded() }
-
-    private val requestDialerRole = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { }
 
@@ -86,86 +87,67 @@ class MainActivity : ComponentActivity() {
         AgentRuntimeNotificationFactory(this).ensureChannel()
         setContent {
             key(entryVersion) {
-            val darkLordApplication = application as DarkLordApplication
-            var principalSettingsOpen by rememberSaveable { mutableStateOf(false) }
-            var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
-            var mcpSettingsOpen by rememberSaveable { mutableStateOf(false) }
+            val app = application as DarkLordApplication
             var settingsOpen by rememberSaveable { mutableStateOf(intent.getBooleanExtra("settings", false)) }
+            var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
             val chatScreenState = rememberSaveableStateHolder()
-            var localChatApiEnabled by remember { mutableStateOf(darkLordApplication.isLocalChatApiEnabled) }
-            var currentModel by remember { mutableStateOf(darkLordApplication.modelSettings.model()) }
-            BackHandler(settingsOpen && !mcpSettingsOpen && !diagnosticsOpen && !principalSettingsOpen) { settingsOpen = false }
             if (!settingsOpen) {
                 chatScreenState.SaveableStateProvider("chats") {
-                    ChatsScreen(darkLordApplication, intent.getStringExtra("chat_id"), intent.getBooleanExtra("outside_chat", false)) { settingsOpen = true }
+                    ChatsScreen(app, intent.getStringExtra("chat_id"), intent.getBooleanExtra("outside_chat", false)) { settingsOpen = true }
                 }
-            } else if (mcpSettingsOpen) {
-                McpSettingsRoute(darkLordApplication) { mcpSettingsOpen = false }
-            } else if (diagnosticsOpen) {
-                DebugScreen(darkLordApplication.diagnostics) { diagnosticsOpen = false }
-            } else if (principalSettingsOpen) {
-                PrincipalSettingsRoute(
-                    application = application as DarkLordApplication,
-                    accessStatus = ::communicationsAccessStatus,
-                    onRequestRoles = ::requestCommunicationsRoles,
-                    onRequestPermissions = ::requestCapabilityPermissions,
-                    onOpenNotificationListenerSettings = ::openNotificationListenerSettings,
-                    onBack = { principalSettingsOpen = false },
-                )
             } else {
-                OpenAssistantScreen(
-                    onOpenChats = { settingsOpen = false },
-                    onRequestAssistantRole = ::requestAssistantRole,
-                    onRequestCapabilityPermissions = ::requestCapabilityPermissions,
-                    onRequestScreenCapture = ::requestScreenCapture,
-                    onOpenPrincipalSettings = { principalSettingsOpen = true },
-                    onOpenNotificationListenerSettings = ::openNotificationListenerSettings,
-                    onOpenDiagnostics = { diagnosticsOpen = true },
-                    onOpenMcpSettings = { mcpSettingsOpen = true },
-                    onOpenBackgroundRuntimeSettings = ::openBackgroundRuntimeSettings,
-                    onOpenRuntimeNotificationSettings = ::openRuntimeNotificationSettings,
-                    localChatApiEnabled = localChatApiEnabled,
-                    localChatApiAvailable = darkLordApplication.isDebugBuild,
-                    onLocalChatApiEnabledChange = { enabled -> darkLordApplication.setLocalChatApiEnabled(enabled); localChatApiEnabled = enabled },
-                    onSaveOpenAiKey = { value ->
-                        lifecycleScope.launch {
-                            val outcome = (application as DarkLordApplication).saveOpenAiApiKey(value)
-                            val message = when (outcome) {
-                                CredentialOutcome.SAVED -> "OpenAI API key saved."
-                                CredentialOutcome.DENIED -> "Key rejected. Use an owner account and an sk- key."
-                                CredentialOutcome.FAILED -> "Could not save the API key."
-                            }
-                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    currentModel = currentModel,
-                    onSaveModel = { value ->
-                        lifecycleScope.launch {
-                            val saved = darkLordApplication.saveOpenAiModel(value)
-                            if (saved) currentModel = darkLordApplication.modelSettings.model()
-                            Toast.makeText(this@MainActivity, if (saved) "Model set to ${value.trim()}." else "Model id rejected. Use an id like gpt-5.", Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onSaveTelegramToken = { value ->
-                        lifecycleScope.launch {
-                            val outcome = (application as DarkLordApplication).saveTelegramBotToken(value)
-                            val message = when (outcome) {
-                                CredentialOutcome.SAVED -> "Telegram bot token saved."
-                                CredentialOutcome.DENIED -> "Token rejected. Use an owner account and a valid Telegram bot token."
-                                CredentialOutcome.FAILED -> "Could not save the Telegram bot token."
-                            }
-                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onSaveTelegramOwnerChatId = { value ->
-                        val saved = (application as DarkLordApplication).saveTelegramOwnerChatId(value)
-                        Toast.makeText(this@MainActivity, if (saved) "Telegram owner ID saved." else "Enter a numeric Telegram chat ID.", Toast.LENGTH_LONG).show()
-                    },
-                )
+                SettingsRoute(app, page, open = { page = it }, close = { if (page != null) page = null else settingsOpen = false })
             }
             }
         }
     }
+
+    @Composable
+    private fun SettingsRoute(app: DarkLordApplication, page: SettingsPage?, open: (SettingsPage) -> Unit, close: () -> Unit) {
+        var refresh by remember { mutableIntStateOf(0) }
+        var setup by remember { mutableStateOf<SetupState?>(null) }
+        // Most of this changes outside the app (permission dialogs, Android settings, Telegram), so keep re-reading it.
+        LaunchedEffect(refresh) { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { setup = app.setupState(); delay(2_000) } } }
+        // Saves, tells the owner how it went, and shows the result at once.
+        fun change(action: suspend () -> String?) { lifecycleScope.launch { action()?.let(::tell); refresh++ } }
+        val state = setup ?: return
+        when (page) {
+            null -> SettingsScreen(state, open, close)
+            SettingsPage.PEOPLE -> PeopleRoute(app, close)
+            SettingsPage.MODEL -> ModelSettingsPage(
+                state.model,
+                onChoose = { provider -> change { if (app.chooseModelProvider(provider)) null else OWNER_FIRST } },
+                onSaveKey = { provider, value -> change { when (app.saveModelApiKey(provider, value)) {
+                    CredentialOutcome.SAVED -> "${provider.label} key saved."
+                    CredentialOutcome.DENIED -> if (state.ownerSet) "That isn't a ${provider.label} key. It should look like ${provider.keyHint}." else OWNER_FIRST
+                    CredentialOutcome.FAILED -> "Could not save the key."
+                } } },
+                onSaveModel = { provider, value -> change { if (app.saveModel(provider, value)) "Model saved." else if (state.ownerSet) "That isn't a ${provider.label} model ID." else OWNER_FIRST } },
+                onBack = close,
+            )
+            SettingsPage.TEXTS -> TextsSettingsPage(state, { requestPermissions(SMS_PERMISSIONS) }, ::requestSmsRole, { open(SettingsPage.PEOPLE) }, close)
+            SettingsPage.TELEGRAM -> TelegramSettingsPage(
+                state,
+                onSaveToken = { value -> change { when (app.saveTelegramBotToken(value)) {
+                    CredentialOutcome.SAVED -> "Bot token saved."
+                    CredentialOutcome.DENIED -> if (state.ownerSet) "That isn't a bot token. Copy all of it from @BotFather." else OWNER_FIRST
+                    CredentialOutcome.FAILED -> "Could not save the token."
+                } } },
+                onSaveOwnerId = { value -> change { if (app.saveTelegramOwnerChatId(value)) "Telegram ID saved." else "The ID is a number, like 123456789." } },
+                onBack = close,
+            )
+            SettingsPage.VOICE -> VoiceSettingsPage(state, ::requestAssistantRole, { requestPermissions(it.permissions) }, close)
+            SettingsPage.SERVICES -> McpSettingsRoute(app, close)
+            SettingsPage.ACCESS -> AccessSettingsPage(state, { features -> requestPermissions(features.flatMap { it.permissions }) }, ::openNotificationListenerSettings, { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, close)
+            SettingsPage.BACKGROUND -> BackgroundSettingsPage(state, { app.startBackgroundRuntime(); refresh++ }, ::openBackgroundRuntimeSettings, ::openRuntimeNotificationSettings, close)
+            SettingsPage.ADVANCED -> {
+                var apiEnabled by remember { mutableStateOf(app.isLocalChatApiEnabled) }
+                DebugScreen(app.diagnostics, close, ::requestScreenCapture, app.isDebugBuild, apiEnabled) { app.setLocalChatApiEnabled(it); apiEnabled = it }
+            }
+        }
+    }
+
+    private fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onStart() {
         super.onStart()
@@ -179,20 +161,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestCapabilityPermissions() {
-        val permissions = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA,
-            Manifest.permission.READ_SMS,
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.CALL_PHONE,
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions += Manifest.permission.POST_NOTIFICATIONS
-        }
+    private var permissionsAskedAt = 0L
+
+    private fun requestPermissions(permissions: List<String>) {
+        permissionsAskedAt = SystemClock.elapsedRealtime()
         requestCapabilityPermissions.launch(permissions.toTypedArray())
     }
 
@@ -212,12 +184,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun requestCommunicationsRoles() {
+    private fun requestSmsRole() {
         val roles = getSystemService(RoleManager::class.java)
         if (roles.isRoleAvailable(RoleManager.ROLE_SMS) && !roles.isRoleHeld(RoleManager.ROLE_SMS)) {
             requestSmsRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_SMS))
-        } else {
-            requestDialerRoleIfNeeded()
         }
     }
 
@@ -233,52 +203,15 @@ class MainActivity : ComponentActivity() {
         startActivity(BackgroundRuntimeSettings.notificationIntent(packageName))
     }
 
-    private fun requestDialerRoleIfNeeded() {
-        val roles = getSystemService(RoleManager::class.java)
-        if (roles.isRoleAvailable(RoleManager.ROLE_DIALER) && !roles.isRoleHeld(RoleManager.ROLE_DIALER)) {
-            requestDialerRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-        }
-    }
-
-    private fun communicationsAccessStatus() = (application as DarkLordApplication).communicationsAccessStatus()
+    private companion object { const val OWNER_FIRST = "Add your phone number first, under You and others." }
 }
 
 @Composable
-private fun PrincipalSettingsRoute(
-    application: DarkLordApplication,
-    accessStatus: () -> CommunicationsAccessStatus,
-    onRequestRoles: () -> Unit,
-    onRequestPermissions: () -> Unit,
-    onOpenNotificationListenerSettings: () -> Unit,
-    onBack: () -> Unit,
-) {
+private fun PeopleRoute(app: DarkLordApplication, onBack: () -> Unit) {
     var owner by remember { mutableStateOf<Principal?>(null) }
-    var ownerLoaded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        owner = application.principals.owner()
-        ownerLoaded = true
-    }
-
-    if (!ownerLoaded) {
-        MaterialTheme { Text("Loading communications administration…") }
-        return
-    }
-
-    PrincipalSettingsScreen(
-        principals = application.principals,
-        owner = owner,
-        onProvisionOwner = { e164 ->
-            application.ownerProvisioning.provision(e164).also { result ->
-                result.onSuccess { owner = it }
-            }
-        },
-        accessStatus = accessStatus,
-        onRequestRoles = onRequestRoles,
-        onRequestPermissions = onRequestPermissions,
-        onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
-        onBack = onBack,
-    )
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { owner = app.principals.owner(); loaded = true }
+    if (loaded) PrincipalSettingsScreen(app.principals, owner, app.ownerProvisioning::provision, onBack)
 }
 
 @Composable

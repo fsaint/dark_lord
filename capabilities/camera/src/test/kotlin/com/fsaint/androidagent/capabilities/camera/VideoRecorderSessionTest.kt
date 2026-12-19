@@ -11,6 +11,17 @@ import kotlin.test.assertTrue
 
 class VideoRecorderSessionTest {
     @Test
+    fun bitRateIsGoodForShortClipsAndAlwaysFitsTheSizeLimit() {
+        val short = VideoRecorderConfiguration.create(1280, 720, maxDurationMs = 15_000, maxBytes = 45_000_000)
+        val long = VideoRecorderConfiguration.create(1280, 720, maxDurationMs = 600_000, maxBytes = 45_000_000)
+
+        assertEquals(4_000_000, short.videoBitRate)
+        val longBytes = (long.videoBitRate + VideoRecorderConfiguration.AUDIO_BIT_RATE) * 600 / 8
+        assertTrue(longBytes < 45_000_000, "$longBytes")
+        assertTrue(long.videoBitRate > 400_000)
+    }
+
+    @Test
     fun recorderConfigurationUsesBoundedMp4H264AacProfile() {
         val configuration = VideoRecorderConfiguration.create(
             width = 1280,

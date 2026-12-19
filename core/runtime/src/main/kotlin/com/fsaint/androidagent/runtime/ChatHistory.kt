@@ -38,6 +38,11 @@ interface ChatStore {
     suspend fun begin(ownerId: String, chatId: String, requestId: String, text: String, source: String, artifactId: String? = null, supersede: Boolean = false, current: () -> Boolean = { true }): Boolean
     suspend fun attachPhoto(ownerId: String, requestId: String, artifactId: String, current: () -> Boolean = { true })
     suspend fun finish(ownerId: String, requestId: String, text: String, state: String)
+    /**
+     * Reopens an interrupted request so it can run again, discarding its partial records. Returns
+     * false, changing nothing, when it had started anything that is not safe to repeat.
+     */
+    suspend fun resume(ownerId: String, requestId: String): Boolean
     suspend fun recordTool(ownerId: String, requestId: String, executionId: String, text: String)
     suspend fun request(ownerId: String, requestId: String): ChatRequest?
     suspend fun recover()

@@ -22,14 +22,26 @@ internal data class VideoRecorderConfiguration private constructor(
     val outputFormat: String,
     val videoEncoder: String,
     val audioEncoder: String,
+    /** Clockwise turn that makes the clip upright when the phone is held in portrait. */
+    val orientationDegrees: Int = 0,
 ) {
+    /**
+     * MediaRecorder's own default is about 0.2 Mbit/s, which looks smeared. Use good quality for short
+     * clips and lower it for long ones, so the requested length always fits in the size limit.
+     */
+    val videoBitRate: Int
+        get() = ((maxBytes * 8_000 / maxDurationMs) * 9 / 10 - AUDIO_BIT_RATE).coerceIn(MIN_VIDEO_BIT_RATE, MAX_VIDEO_BIT_RATE).toInt()
+
     companion object {
+        const val AUDIO_BIT_RATE = 96_000L
+        private const val MIN_VIDEO_BIT_RATE = 200_000L
+        private const val MAX_VIDEO_BIT_RATE = 4_000_000L
         const val MP4 = "mp4"
         const val H264 = "h264"
         const val AAC = "aac"
         private const val MAX_DURATION_MS = 600_000L
 
-        fun create(width: Int, height: Int, maxDurationMs: Long, maxBytes: Int): VideoRecorderConfiguration =
+        fun create(width: Int, height: Int, maxDurationMs: Long, maxBytes: Int, orientationDegrees: Int = 0): VideoRecorderConfiguration =
             VideoRecorderConfiguration(
                 width = width,
                 height = height,
@@ -38,6 +50,7 @@ internal data class VideoRecorderConfiguration private constructor(
                 outputFormat = MP4,
                 videoEncoder = H264,
                 audioEncoder = AAC,
+                orientationDegrees = orientationDegrees,
             )
     }
 }
@@ -104,6 +117,11 @@ private class AndroidVideoRecorderBackend : VideoRecorderBackend {
         setVideoEncoder(MediaRecorder.VideoEncoder.H264)
         setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
         setVideoSize(configuration.width, configuration.height)
+        setVideoFrameRate(30)
+        setVideoEncodingBitRate(configuration.videoBitRate)
+        setAudioEncodingBitRate(VideoRecorderConfiguration.AUDIO_BIT_RATE.toInt())
+        setAudioSamplingRate(44_100)
+        setOrientationHint(configuration.orientationDegrees)
         setMaxDuration(configuration.maxDurationMs)
         setMaxFileSize(configuration.maxBytes)
         setOutputFile(file.absolutePath)

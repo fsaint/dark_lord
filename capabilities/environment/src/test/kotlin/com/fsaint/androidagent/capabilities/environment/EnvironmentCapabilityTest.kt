@@ -53,7 +53,27 @@ class EnvironmentCapabilityTest {
 
     @Test fun handlersExposeAllEnvironmentTools() = runTest {
         val keys = EnvironmentCapability(FakeEnvironmentAdapter()).toolHandlers().keys
-        assertEquals(setOf("location.status", "sensors.list", "nfc.status", "usb.status", "contacts.list", "files.list"), keys)
+        assertEquals(setOf("location.status", "location.current", "sensors.list", "sensors.read", "nfc.status", "usb.status", "contacts.list", "files.list"), keys)
+    }
+
+    @Test fun sensorReadingsCarryNamesUnitsAndARange() = runTest {
+        val reading = summarize(ReadableSensor.ACCELEROMETER, listOf(listOf(0f, 2f, 9f), listOf(1f, 4f, 10f)))
+        assertEquals(AxisReading(latest = 1.0, average = 0.5, min = 0.0, max = 1.0), reading.values["x"])
+        assertEquals("m/s²", reading.unit)
+        assertEquals(2, reading.samples)
+    }
+
+    @Test fun sensorReadsExplainUnknownMissingAndUnpermittedSensors() = runTest {
+        val capability = EnvironmentCapability(FakeEnvironmentAdapter(granted = emptySet(), present = setOf(ReadableSensor.LIGHT, ReadableSensor.STEP_COUNTER)))
+        assertTrue(capability.readSensor("light", null).success)
+        assertTrue(capability.readSensor("heartbeat", null).payload.toString().contains("hinge_angle"))
+        assertEquals(ToolError.UNSUPPORTED, capability.readSensor("relative_humidity", null).error)
+        assertEquals(ToolError.PERMISSION_REQUIRED, capability.readSensor("step_counter", null).error)
+    }
+
+    @Test fun currentLocationNeedsPermissionAndReportsWhenNoPositionArrives() = runTest {
+        assertEquals(ToolError.PERMISSION_REQUIRED, EnvironmentCapability(FakeEnvironmentAdapter(granted = emptySet())).currentLocation().error)
+        assertEquals(ToolError.TIMEOUT, EnvironmentCapability(FakeEnvironmentAdapter()).currentLocation().error)
     }
 }
 
@@ -66,11 +86,15 @@ private class FakeEnvironmentAdapter(
     private val usb: UsbStatus = UsbStatus(false, 0),
     private val contacts: List<ContactSummary> = emptyList(),
     private val files: List<FileSummary> = emptyList(),
+    private val present: Set<ReadableSensor> = emptySet(),
 ) : EnvironmentAdapter {
     override fun permissionGranted(permission: EnvironmentPermission) = permission in granted
     override fun supported() = supported
     override fun locationStatus() = location
     override fun sensors() = sensors
+    override suspend fun currentLocation(): LocationFix? = null
+    override fun hasSensor(sensor: ReadableSensor) = sensor in present
+    override suspend fun readSensor(sensor: ReadableSensor, durationMs: Long) = summarize(sensor, listOf(listOf(1f)))
     override fun nfcStatus() = nfc
     override fun usbStatus() = usb
     override suspend fun contacts() = contacts

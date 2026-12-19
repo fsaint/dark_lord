@@ -18,7 +18,8 @@ class UrlConnectionOpenAiTransport : OpenAiHttpTransport {
             connectTimeout = request.timeoutMillis.toInt()
             readTimeout = request.timeoutMillis.toInt()
             doOutput = true
-            setRequestProperty("Authorization", request.authorization)
+            if (request.authorization.isNotBlank()) setRequestProperty("Authorization", request.authorization)
+            request.headers.forEach(::setRequestProperty)
             setRequestProperty("Content-Type", "application/json")
             setFixedLengthStreamingMode(request.body.toByteArray().size)
         }
@@ -29,8 +30,9 @@ class UrlConnectionOpenAiTransport : OpenAiHttpTransport {
                 connection.outputStream.use { it.write(request.body.toByteArray()) }
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
                 val status = connection.responseCode
-                Log.i("DarkLordOpenAI", "Responses API HTTP status=$status")
-                val response = OpenAiHttpResponse(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+                Log.i("DarkLordOpenAI", "${connection.url.host} HTTP status=$status")
+                val response = OpenAiHttpResponse(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty(),
+                    connection.getHeaderField("retry-after")?.toLongOrNull())
                 if (continuation.isActive) continuation.resume(response)
             } catch (error: Exception) {
                 if (continuation.isActive) continuation.resumeWithException(error)

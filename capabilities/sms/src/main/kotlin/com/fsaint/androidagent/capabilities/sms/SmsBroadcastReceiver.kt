@@ -1,5 +1,6 @@
 package com.fsaint.androidagent.capabilities.sms
 
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,17 +28,29 @@ object SmsBroadcastReceiverDependencies {
 class SmsBroadcastReceiver(
     private val sink: SmsEventSink = SmsBroadcastReceiverDependencies.sink(),
     private val provider: (Context) -> SmsProviderPort = ::ContentResolverSmsProvider,
+    private val isDefaultSmsApp: (Context) -> Boolean = ::holdsSmsRole,
 ) : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action !in INBOUND_SMS_ACTIONS) return
+        if (!shouldHandleInbound(action, isDefaultSmsApp(context))) return
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent).map { message ->
             val sender = message?.originatingAddress.orEmpty()
             Log.i("DarkLordSms", "received action=${action.substringAfterLast('.')} senderLength=${sender.length} senderSuffix=${sender.takeLast(4)}")
             InboundSms(sender, message?.messageBody.orEmpty(), message?.timestampMillis ?: 0L)
         }
-        persistAndPublish(action, messages, intent.subscriptionIdOrNull(), provider(context), sink)
+        // Storing the text is disk work. goAsync also keeps the phone awake until it is stored.
+        val pending: PendingResult? = goAsync()
+        val store = {
+            try {
+                persistAndPublish(action, messages, intent.subscriptionIdOrNull(), provider(context), sink)
+            } catch (error: Exception) {
+                Log.e("DarkLordSms", "could not hand text to the agent: ${error::class.simpleName}")
+            } finally {
+                pending?.finish()
+            }
+        }
+        if (pending == null) store() else Thread({ store() }, "sms-inbound").start()
     }
 }
 
@@ -45,16 +58,21 @@ internal fun Intent.subscriptionIdOrNull(): Int? =
     getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, SubscriptionManager.INVALID_SUBSCRIPTION_ID)
         .takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
 
-internal fun inboundEventId(subscriptionId: Int?, timestamp: Long, source: String, pduIndex: Int): String =
-    "sms:${subscriptionId ?: "default"}:$timestamp:$source:$pduIndex"
+internal fun inboundEventId(subscriptionId: Int?, timestamp: Long, source: String, body: String): String =
+    "sms:${subscriptionId ?: "default"}:$timestamp:$source:${body.hashCode().toUInt().toString(16)}"
 
 private object NoOpSmsEventSink : SmsEventSink {
     override fun publish(event: AgentEvent) = Unit
 }
 
-private val INBOUND_SMS_ACTIONS = setOf(
-    Telephony.Sms.Intents.SMS_DELIVER_ACTION,
-    Telephony.Sms.Intents.SMS_RECEIVED_ACTION,
-)
+/** The default SMS app gets both broadcasts for one text; every other app gets only SMS_RECEIVED. */
+internal fun shouldHandleInbound(action: String, isDefaultSmsApp: Boolean): Boolean = when (action) {
+    Telephony.Sms.Intents.SMS_DELIVER_ACTION -> true
+    Telephony.Sms.Intents.SMS_RECEIVED_ACTION -> !isDefaultSmsApp
+    else -> false
+}
+
+internal fun holdsSmsRole(context: Context): Boolean =
+    context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
 
 internal const val UNKNOWN_SMS_SOURCE = "unknown:sms"

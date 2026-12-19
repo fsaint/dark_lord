@@ -11,7 +11,7 @@ Use the repository’s black-box API suite for repeatable device validation. The
 
 - Confirm the device is connected: `adb devices`.
 - Build and install the current debug APK: `./gradlew :app:installDebug --no-daemon --max-workers=2`.
-- Launch Dark Lord (debug build) and enable **Local chat API** in the app. The API binds only
+- Launch Dark Lord (debug build) and enable **Local chat API** in **Settings › Advanced**. The API binds only
   to the phone's loopback address, so forward it over USB:
   `adb forward tcp:8765 tcp:8765`, then verify `curl http://127.0.0.1:8765/health`.
 - Confirm the owner, OpenAI key, and required Android permissions are configured.

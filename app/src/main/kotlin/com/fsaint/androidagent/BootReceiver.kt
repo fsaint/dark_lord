@@ -3,6 +3,7 @@ package com.fsaint.androidagent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -16,8 +17,16 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_USER_UNLOCKED -> {
-                (context.applicationContext as? DarkLordApplication)?.initializeAfterUnlock()
+            Intent.ACTION_USER_UNLOCKED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                val application = context.applicationContext as? DarkLordApplication
+                application?.initializeAfterUnlock()
+                // An app update kills the runtime; it must not undo the owner's own Stop.
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && application?.runtimeStoppedByOwner == true) return
+                // Android only guarantees a background service start while this broadcast is being
+                // handled. The worker below is the retry if it is refused anyway.
+                runCatching { application?.startBackgroundRuntime() }
+                    .onFailure { Log.w("DarkLordRuntime", "start refused: ${it::class.simpleName}") }
                 scheduler.enqueue(context)
             }
             Intent.ACTION_LOCKED_BOOT_COMPLETED,

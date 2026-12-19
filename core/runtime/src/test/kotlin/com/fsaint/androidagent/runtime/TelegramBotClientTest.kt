@@ -5,6 +5,7 @@ import com.fsaint.androidagent.model.PrincipalRole
 import com.fsaint.androidagent.policy.Principal
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -49,11 +50,11 @@ class TelegramBotClientTest {
     }
 
     @Test
-    fun apiErrorsBecomeFailureAndGetUpdatesReturnsEmpty() = runTest {
+    fun apiErrorsBecomeFailures() = runTest {
         val transport = FakeTransport(TelegramHttpResponse(200, "{\"ok\":false,\"error_code\":401,\"description\":\"Unauthorized\"}"))
         val result = client(transport).sendMessage("1", "hello")
         assertEquals(TelegramResult.Failure(401, "Unauthorized"), result)
-        assertTrue(client(transport).getUpdates(null, 1).isEmpty())
+        assertFailsWith<TelegramPollException> { client(transport).getUpdates(null, 1) }
     }
 
     @Test

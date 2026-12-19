@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,11 +57,23 @@ class AgentRuntimeService : Service() {
             }
             intent?.getStringExtra(EXTRA_MEDIA_JOB_ID) != null -> {
                 val jobId = intent.getStringExtra(EXTRA_MEDIA_JOB_ID)!!
-                mediaLifecycle.start(jobId)
-                (application as? DarkLordApplication)?.acknowledgeBackgroundMediaForeground(jobId)
+                val app = application as? DarkLordApplication
+                try {
+                    mediaLifecycle.start(jobId, video = intent.getBooleanExtra(EXTRA_MEDIA_VIDEO, true))
+                    app?.acknowledgeBackgroundMediaForeground(jobId)
+                } catch (error: Exception) {
+                    // Android can refuse camera or microphone use from the background. That must fail
+                    // this recording, not crash the service that keeps the owner's messages flowing.
+                    Log.w("DarkLordRuntime", "recording refused: ${error::class.simpleName}")
+                    runCatching { foreground.start() }
+                    app?.refuseBackgroundMediaForeground(jobId, "Android refused to let Dark Lord record in the background. Open Dark Lord and try again.")
+                }
                 START_NOT_STICKY
             }
-            else -> handler.handle(intent, startId)
+            else -> {
+                (application as? DarkLordApplication)?.runtimeStoppedByOwner = intent?.action == ACTION_STOP
+                handler.handle(intent, startId)
+            }
         }
 
     override fun onDestroy() {
@@ -75,6 +88,7 @@ class AgentRuntimeService : Service() {
         const val ACTION_RESTART = "com.fsaint.androidagent.runtime.RESTART"
         const val ACTION_STOP_MEDIA = "com.fsaint.androidagent.runtime.STOP_MEDIA"
         const val EXTRA_MEDIA_JOB_ID = "com.fsaint.androidagent.runtime.MEDIA_JOB_ID"
+        const val EXTRA_MEDIA_VIDEO = "com.fsaint.androidagent.runtime.MEDIA_VIDEO"
         const val CHANNEL_ID = "agent_runtime"
         const val SPECIAL_USE_SUBTYPE = "user_authorized_persistent_agent_runtime"
 
@@ -89,8 +103,8 @@ class AgentRuntimeService : Service() {
         fun restartIntent(context: Context): Intent =
             Intent(context, AgentRuntimeService::class.java).setAction(ACTION_RESTART)
 
-        fun mediaIntent(context: Context, jobId: String): Intent =
-            Intent(context, AgentRuntimeService::class.java).setAction(ACTION_START).putExtra(EXTRA_MEDIA_JOB_ID, jobId)
+        fun mediaIntent(context: Context, jobId: String, video: Boolean): Intent =
+            Intent(context, AgentRuntimeService::class.java).setAction(ACTION_START).putExtra(EXTRA_MEDIA_JOB_ID, jobId).putExtra(EXTRA_MEDIA_VIDEO, video)
 
         fun stopMediaIntent(context: Context, jobId: String): Intent =
             Intent(context, AgentRuntimeService::class.java).setAction(ACTION_STOP_MEDIA).putExtra(EXTRA_MEDIA_JOB_ID, jobId)
@@ -177,7 +191,7 @@ internal interface AgentRuntimeForegroundController {
     fun ensureChannel()
     fun start()
     fun stop()
-    fun startMedia(jobId: String)
+    fun startMedia(jobId: String, video: Boolean)
     fun stopMedia(keepRuntimeForeground: Boolean)
 }
 
@@ -186,7 +200,7 @@ internal class MediaForegroundLifecycle(
     private val foreground: AgentRuntimeForegroundController,
     private val runtimeIsRunning: () -> Boolean,
 ) {
-    fun start(jobId: String) = foreground.startMedia(jobId)
+    fun start(jobId: String, video: Boolean) = foreground.startMedia(jobId, video)
     fun stop() = foreground.stopMedia(runtimeIsRunning())
 }
 
@@ -214,12 +228,13 @@ private class AndroidAgentRuntimeForegroundController(
         service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
     }
 
-    override fun startMedia(jobId: String) {
+    override fun startMedia(jobId: String, video: Boolean) {
         ensureChannel()
         service.startForeground(
             AgentRuntimeService.NOTIFICATION_ID,
-            notifications.buildMedia(jobId),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            notifications.buildMedia(jobId, video),
+            if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
         )
     }
 
@@ -254,11 +269,11 @@ internal class AgentRuntimeNotificationFactory(
             .addAction(restartAction())
             .build()
 
-    fun buildMedia(jobId: String): Notification =
+    fun buildMedia(jobId: String, video: Boolean): Notification =
         Notification.Builder(context, AgentRuntimeService.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("Recording video")
-            .setContentText("Video job $jobId is recording")
+            .setContentTitle(if (video) "Recording video" else "Recording audio")
+            .setContentText("Started by you through Dark Lord. Tap Stop recording to finish.")
             .setWhen(System.currentTimeMillis())
             .setUsesChronometer(true)
             .setOngoing(true)

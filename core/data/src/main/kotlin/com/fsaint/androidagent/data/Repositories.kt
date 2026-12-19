@@ -38,9 +38,12 @@ class EventRepository(private val dao: EventDao) : EventStore {
         )
     }
 
-    suspend fun nextPending(): AgentEvent? = dao.nextUndelivered()?.let { entity ->
-        AgentEvent(entity.id, entity.type, entity.source, entity.occurredAtEpochMs, EventPayloadCodec.decode(entity.payload))
-    }
+    suspend fun nextPending(): AgentEvent? = dao.nextUndelivered()?.toEvent()
+    /** Unanswered events of one type in arrival order. */
+    suspend fun pending(type: String): List<AgentEvent> = dao.pending(type).map { it.toEvent() }
+    /** Closes every open event without acting on it. */
+    suspend fun completeAll(): Int = dao.completeAll()
+    private fun EventEntity.toEvent() = AgentEvent(id, type, source, occurredAtEpochMs, EventPayloadCodec.decode(payload))
 
     suspend fun contains(eventId: String): Boolean = dao.contains(eventId)
     suspend fun deliveryState(eventId: String): DeliveryState? = dao.deliveryState(eventId)?.let(DeliveryState::valueOf)

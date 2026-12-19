@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 /** Android HTTPS transport for the Telegram client. It logs status only; URLs contain secrets. */
 class UrlConnectionTelegramTransport(
-    private val maxResponseBytes: Int = 256 * 1024,
+    private val maxResponseBytes: Int = 512 * 1024,
 ) : TelegramHttpTransport {
     override suspend fun execute(request: TelegramHttpRequest): TelegramHttpResponse = withContext(Dispatchers.IO) {
         require(isAllowedTelegramUrl(request.url)) { "Telegram transport requires the canonical Telegram HTTPS endpoint" }

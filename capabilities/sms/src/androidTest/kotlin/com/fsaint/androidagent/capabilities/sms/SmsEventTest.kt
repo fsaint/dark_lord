@@ -12,7 +12,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.fsaint.androidagent.model.AgentEvent
 import com.fsaint.androidagent.model.VerificationState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,29 +22,17 @@ class SmsEventTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun smsDeliverCreatesOneEventForEachPdu() {
+    fun partsOfOneTextBecomeOneEvent() {
         val sink = RecordingSink()
-        val receiver = SmsBroadcastReceiver(sink)
 
-        receiver.onReceive(context, smsDeliverIntent(PDU_BATTERY, PDU_STATUS))
+        SmsBroadcastReceiver(sink).onReceive(context, smsDeliverIntent(PDU_BATTERY, PDU_STATUS))
 
-        assertEquals(2, sink.events.size)
-        assertEquals("sms.received", sink.events[0].type)
-        assertEquals("+14155550100", sink.events[0].source)
-        assertEquals("+14155550100", sink.events[0].payload["sender"])
-        assertEquals("battery", sink.events[0].payload["body"])
-        assertEquals("7", sink.events[0].payload["subscriptionId"])
-        assertEquals("status", sink.events[1].payload["body"])
-    }
-
-    @Test
-    fun sameTimestampAndSenderPdUsHaveDistinctEventIds() {
-        val sink = RecordingSink()
-        val receiver = SmsBroadcastReceiver(sink)
-
-        receiver.onReceive(context, smsDeliverIntent(PDU_BATTERY, PDU_STATUS))
-
-        assertNotEquals(sink.events[0].id, sink.events[1].id)
+        val event = sink.events.single()
+        assertEquals("sms.received", event.type)
+        assertEquals("+14155550100", event.source)
+        assertEquals("+14155550100", event.payload["sender"])
+        assertEquals("batterystatus", event.payload["body"])
+        assertEquals("7", event.payload["subscriptionId"])
     }
 
     @Test
@@ -84,9 +71,10 @@ class SmsEventTest {
             sink = sink,
             access = AllowedSmsAccess,
             transport = object : SmsTransport {
+                override fun divide(body: String, subscriptionId: Int?) = listOf(body)
                 override fun send(
                     destination: String,
-                    body: String,
+                    parts: List<String>,
                     subscriptionId: Int?,
                     sentIntent: android.app.PendingIntent,
                     deliveredIntent: android.app.PendingIntent,
@@ -136,7 +124,8 @@ private object AllowedSmsAccess : SmsAccess {
 }
 
 private object RecordingTransport : SmsTransport {
-    override fun send(destination: String, body: String, subscriptionId: Int?, sentIntent: android.app.PendingIntent, deliveredIntent: android.app.PendingIntent) = Unit
+    override fun divide(body: String, subscriptionId: Int?) = listOf(body)
+    override fun send(destination: String, parts: List<String>, subscriptionId: Int?, sentIntent: android.app.PendingIntent, deliveredIntent: android.app.PendingIntent) = Unit
 }
 
 private val PDU_BATTERY = byteArrayOf(

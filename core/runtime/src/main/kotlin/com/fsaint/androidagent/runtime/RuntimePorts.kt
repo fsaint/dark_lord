@@ -34,15 +34,43 @@ class TelegramReplyException(errorCode: Int?) : IllegalStateException(
     "Telegram reply delivery failed${errorCode?.let { " (HTTP $it)" }.orEmpty()}",
 )
 
+/** The bot could not check for messages; without this, an outage looks like an empty inbox. */
+class TelegramPollException(val errorCode: Int?, description: String) : IllegalStateException(
+    "Telegram polling failed${errorCode?.let { " (HTTP $it)" }.orEmpty()}: ${description.take(200)}",
+)
+
+/** Splits at the last line break or space before Telegram's limit; never inside a character. */
+internal fun splitTelegramText(text: String, limit: Int = 4_096): List<String> {
+    val pieces = mutableListOf<String>()
+    var rest = text
+    while (rest.length > limit) {
+        val window = rest.substring(0, limit + 1)
+        val newline = window.lastIndexOf('\n')
+        val space = window.lastIndexOf(' ')
+        val boundary = if (newline > limit / 2) newline else space
+        if (boundary > limit / 2) {
+            pieces += rest.substring(0, boundary)
+            rest = rest.substring(boundary + 1)
+        } else {
+            val cut = if (rest[limit - 1].isHighSurrogate()) limit - 1 else limit
+            pieces += rest.substring(0, cut)
+            rest = rest.substring(cut)
+        }
+    }
+    return (pieces + rest).filter(String::isNotBlank)
+}
+
 /** Routes only Telegram replies to the originating Telegram chat. */
 class TelegramReplySender(
     private val client: TelegramMessagingClient,
 ) : ReplySender {
     override suspend fun send(channel: String, recipient: String, text: String) {
         if (channel.equals(TELEGRAM_CHANNEL, ignoreCase = true) && recipient.isNotBlank() && text.isNotBlank()) {
-            when (val result = client.sendMessage(recipient, text)) {
-                is TelegramResult.Success -> Unit
-                is TelegramResult.Failure -> throw TelegramReplyException(result.errorCode)
+            for (piece in splitTelegramText(text)) {
+                when (val result = client.sendMessage(recipient, piece)) {
+                    is TelegramResult.Success -> Unit
+                    is TelegramResult.Failure -> throw TelegramReplyException(result.errorCode)
+                }
             }
         }
     }

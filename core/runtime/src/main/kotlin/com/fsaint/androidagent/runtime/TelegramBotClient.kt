@@ -53,12 +53,12 @@ class TelegramBotClient(
     }
 
     override suspend fun getUpdates(offset: Long?, timeoutSeconds: Int): List<TelegramUpdate> {
-        val normalizedBase = normalizedBaseUrl() ?: return emptyList()
+        val normalizedBase = normalizedBaseUrl() ?: throw TelegramPollException(null, "HTTPS is required")
         val normalizedTimeout = timeoutSeconds.coerceIn(0, MAX_POLL_SECONDS)
         val body = buildString {
             append('{')
             if (offset != null) append("\"offset\":$offset,")
-            append("\"timeout\":$normalizedTimeout}")
+            append("\"limit\":$UPDATE_BATCH,\"timeout\":$normalizedTimeout}")
         }
         val requestTimeout = (timeoutMillis.coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS) + normalizedTimeout * 1_000L)
             .coerceAtMost(MAX_LONG_POLL_TIMEOUT_MILLIS)
@@ -92,8 +92,8 @@ class TelegramBotClient(
         else TelegramResult.Failure(errorCode, description ?: "Telegram request failed")
 
     private fun ParsedTelegramResponse.resultAsList(): List<TelegramUpdate> {
-        if (!ok) return emptyList()
-        val updates = result as? List<*> ?: return emptyList()
+        if (!ok) throw TelegramPollException(errorCode, description ?: "Telegram request failed")
+        val updates = result as? List<*> ?: throw TelegramPollException(errorCode, "Invalid Telegram response")
         return updates.mapNotNull { item ->
             val update = item as? Map<*, *> ?: return@mapNotNull null
             val updateId = (update["update_id"] as? Number)?.toLong() ?: return@mapNotNull null
@@ -142,7 +142,9 @@ class TelegramBotClient(
         private const val MAX_TIMEOUT_MILLIS = 120_000L
         private const val MAX_LONG_POLL_TIMEOUT_MILLIS = 180_000L
         private const val MAX_POLL_SECONDS = 50
-        private const val MAX_BODY_BYTES = 256 * 1024
+        /** Ten full-length messages fit in [MAX_BODY_BYTES], so a backlog cannot wedge polling. */
+        private const val UPDATE_BATCH = 10
+        private const val MAX_BODY_BYTES = 512 * 1024
         private const val MAX_TEXT_LENGTH = 4_096
         private const val MAX_CHAT_ID_LENGTH = 256
         private const val MAX_TOKEN_LENGTH = 512

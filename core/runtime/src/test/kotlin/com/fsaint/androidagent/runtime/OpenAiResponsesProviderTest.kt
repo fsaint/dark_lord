@@ -348,7 +348,7 @@ class OpenAiResponsesProviderTest {
     @Test fun defaultModelIsGpt5() = runTest {
         val (client, seen) = captured()
         client.respond(ConversationRequest(session, event, AgentContext(emptySet(), emptyMap()), "hi"))
-        assertEquals(JsonPrimitive("gpt-5"), Json.parseToJsonElement(seen.single().body).jsonObject["model"])
+        assertEquals(JsonPrimitive("gpt-6.2-sol"), Json.parseToJsonElement(seen.single().body).jsonObject["model"])
     }
 
     @Test fun requestTimeoutIs90Seconds() = runTest {
@@ -389,6 +389,11 @@ class OpenAiResponsesProviderTest {
         val provider = error as OpenAiProviderException
         assertEquals(com.fsaint.androidagent.model.ToolError.NOT_FOUND, provider.error)
         assertEquals("model gpt-x unavailable", provider.detail)
+    }
+
+    @Test fun currentAndLaterModelsGetReasoningEffortButOlderOnesDoNot() {
+        listOf("gpt-5", "gpt-6.2-sol", "gpt-10", "o4-mini").forEach { assertTrue(supportsReasoning(it), it) }
+        listOf("gpt-4.1", "gpt-4o").forEach { assertTrue(!supportsReasoning(it), it) }
     }
 
     @Test fun modelIdValidation() {

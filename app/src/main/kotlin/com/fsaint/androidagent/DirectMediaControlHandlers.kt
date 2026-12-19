@@ -38,7 +38,7 @@ internal class DirectMediaControlHandlers(
                     maxWidth = call.arguments["maxWidth"]?.toIntOrNull() ?: 1280,
                     maxHeight = call.arguments["maxHeight"]?.toIntOrNull() ?: 720,
                     maxDurationMs = call.arguments["maxDurationMs"]?.toLongOrNull() ?: 60_000,
-                    maxBytes = call.arguments["maxBytes"]?.toIntOrNull() ?: 16_000_000,
+                    maxBytes = call.arguments["maxBytes"]?.toIntOrNull()?.coerceAtMost(48_000_000) ?: 45_000_000,
                 ),
             ).toAnyResult()
         }

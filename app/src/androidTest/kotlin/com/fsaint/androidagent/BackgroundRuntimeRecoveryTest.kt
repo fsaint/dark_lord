@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +16,8 @@ import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.fsaint.androidagent.ui.OpenAssistantScreen
+import com.fsaint.androidagent.ui.BackgroundSettingsPage
+import com.fsaint.androidagent.ui.SetupState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -164,19 +165,16 @@ class BackgroundRuntimeRecoveryTest {
     }
 
     @Test
-    fun assistantScreenShowsBatteryGuidanceForReliableTelegramPolling() {
+    fun backgroundPageOffersBatteryAndNotificationSettings() {
+        var opened = ""
         compose.setContent {
-            OpenAssistantScreen(
-                onRequestAssistantRole = {},
-                onRequestCapabilityPermissions = {},
-            )
+            BackgroundSettingsPage(SetupState(), onStart = {}, onOpenBattery = { opened += "battery " }, onOpenNotifications = { opened += "notifications " }, onBack = {})
         }
 
-        compose.onNodeWithText("Allow background activity").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Disable battery optimization for Dark Lord if you want reliable Telegram polling.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Keep notifications enabled.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Open battery settings").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Open notification settings").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Allow").performScrollTo().performClick()
+        compose.onNodeWithText("Open").performScrollTo().performClick()
+
+        assertEquals("battery notifications ", opened)
     }
 
     @Test

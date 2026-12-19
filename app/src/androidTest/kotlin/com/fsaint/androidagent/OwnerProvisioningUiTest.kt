@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performTextInput
 import com.fsaint.androidagent.model.PrincipalRole
 import com.fsaint.androidagent.policy.Principal
 import com.fsaint.androidagent.policy.PrincipalDirectory
-import com.fsaint.androidagent.ui.CommunicationsAccessStatus
 import com.fsaint.androidagent.ui.PrincipalSettingsScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -22,34 +21,26 @@ class OwnerProvisioningUiTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val granted = CommunicationsAccessStatus(
-        smsRoleHeld = true,
-        dialerRoleHeld = true,
-        notificationListenerEnabled = true,
-        postNotificationsPermissionGranted = true,
-        capabilityPermissionsGranted = true,
-    )
-
     @Test
     fun setupControlsAreHiddenWhenOwnerExists() {
         val owner = Principal("owner:+14155550100", "+14155550100", PrincipalRole.OWNER)
 
         showScreen(owner = owner, directory = FakePrincipalDirectory(listOf(owner)))
 
-        compose.onNodeWithText("Owner: +14155550100").assertIsDisplayed()
-        compose.onNodeWithText("Set up first owner").assertDoesNotExist()
-        compose.onNodeWithText("Provision owner").assertDoesNotExist()
+        compose.onNodeWithText("+14155550100").assertIsDisplayed()
+        compose.onNodeWithText("What's your phone number?").assertDoesNotExist()
+        compose.onNodeWithText("Save my number").assertDoesNotExist()
     }
 
     @Test
     fun submitRemainsDisabledUntilExplicitConfirmation() {
         showScreen(owner = null)
 
-        compose.onNodeWithText("Provision owner").assertIsNotEnabled()
-        compose.onNodeWithText("Owner E.164 number").performTextInput("+14155550100")
-        compose.onNodeWithText("Provision owner").assertIsNotEnabled()
-        compose.onNodeWithText("I confirm this is my phone number").performClick()
-        compose.onNodeWithText("Provision owner").assertIsEnabled()
+        compose.onNodeWithText("Save my number").assertIsNotEnabled()
+        compose.onNodeWithText("Your phone number").performTextInput("+14155550100")
+        compose.onNodeWithText("Save my number").assertIsNotEnabled()
+        compose.onNodeWithText("This is my number").performClick()
+        compose.onNodeWithText("Save my number").assertIsEnabled()
     }
 
     @Test
@@ -60,11 +51,11 @@ class OwnerProvisioningUiTest {
             error("Provisioning should not be called for invalid input")
         }
 
-        compose.onNodeWithText("Owner E.164 number").performTextInput("415-555-0100")
-        compose.onNodeWithText("I confirm this is my phone number").performClick()
-        compose.onNodeWithText("Provision owner").performClick()
+        compose.onNodeWithText("Your phone number").performTextInput("415-555-0100")
+        compose.onNodeWithText("This is my number").performClick()
+        compose.onNodeWithText("Save my number").performClick()
 
-        compose.onNodeWithText("Enter a valid E.164 number.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start with + and the country code, like +1 415 555 0100").performScrollTo().assertIsDisplayed()
         assertEquals(0, calls)
     }
 
@@ -76,15 +67,15 @@ class OwnerProvisioningUiTest {
             Result.success(Principal("owner:$e164", e164, PrincipalRole.OWNER))
         }
 
-        compose.onNodeWithText("Owner E.164 number").performTextInput("+14155550100")
-        compose.onNodeWithText("I confirm this is my phone number").performClick()
-        compose.onNodeWithText("Provision owner").performClick()
+        compose.onNodeWithText("Your phone number").performTextInput("+14155550100")
+        compose.onNodeWithText("This is my number").performClick()
+        compose.onNodeWithText("Save my number").performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Owner: +14155550100").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("+14155550100").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals("+14155550100", submitted)
-        compose.onNodeWithText("Set up first owner").assertDoesNotExist()
+        compose.onNodeWithText("What's your phone number?").assertDoesNotExist()
     }
 
     private fun showScreen(
@@ -99,10 +90,6 @@ class OwnerProvisioningUiTest {
                 principals = directory,
                 owner = owner,
                 onProvisionOwner = provision,
-                accessStatus = { granted },
-                onRequestRoles = {},
-                onRequestPermissions = {},
-                onOpenNotificationListenerSettings = {},
                 onBack = {},
             )
         }

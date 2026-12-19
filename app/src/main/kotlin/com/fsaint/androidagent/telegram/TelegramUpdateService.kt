@@ -4,12 +4,17 @@ import android.content.Context
 import com.fsaint.androidagent.model.AgentEvent
 import com.fsaint.androidagent.model.DeliveryState
 import com.fsaint.androidagent.runtime.TelegramMessagingClient
+import com.fsaint.androidagent.runtime.TelegramPollException
+import com.fsaint.androidagent.ui.TelegramLink
+import com.fsaint.androidagent.ui.telegramProblem
 import com.fsaint.androidagent.runtime.TelegramUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -70,6 +75,7 @@ class TelegramUpdateService(
     private val checkpointStore: TelegramUpdateCheckpointStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val pollTimeoutSeconds: Int = DEFAULT_POLL_TIMEOUT_SECONDS,
+    private val log: (String) -> Unit = { android.util.Log.w("DarkLordTelegram", it) },
 ) {
     private val lifecycleLock = Any()
     private val pollLock = Mutex()
@@ -84,17 +90,29 @@ class TelegramUpdateService(
 
     val isRunning: Boolean get() = pollJob?.isActive == true
 
+    private val currentLink = MutableStateFlow<TelegramLink>(TelegramLink.Unknown)
+    /** What the last poll showed, for the settings screen. */
+    val link = currentLink.asStateFlow()
+
     /** Starts at most one polling loop and immediately returns without blocking application startup. */
     fun start(): Job = synchronized(lifecycleLock) {
         pollJob?.takeIf(Job::isActive) ?: scope.launch {
+            var lastProblem: String? = null
             while (isActive) {
                 try {
                     val received = pollOnce()
+                    if (lastProblem != null) log("poll recovered")
+                    lastProblem = null
+                    currentLink.value = TelegramLink.Connected
                     if (!received) delay(EMPTY_POLL_BACKOFF_MILLIS)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (error: Exception) {
                     // The client redacts transport failures. Back off before retrying the same offset.
+                    val problem = error.message?.take(240) ?: error::class.simpleName.orEmpty()
+                    if (problem != lastProblem) log("poll failed: $problem")
+                    lastProblem = problem
+                    currentLink.value = TelegramLink.Problem(telegramProblem((error as? TelegramPollException)?.errorCode))
                     delay(FAILURE_BACKOFF_MILLIS)
                 }
             }

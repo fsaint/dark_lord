@@ -11,19 +11,19 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Stores the OpenAI credential encrypted with an Android Keystore AES key. */
-class AndroidOpenAiSecretStore(context: Context) : OpenAiSecretStore {
+/** Stores one model provider's credential encrypted with its own Android Keystore AES key. */
+class AndroidOpenAiSecretStore private constructor(context: Context, private val valueName: String, private val keyAlias: String) : OpenAiSecretStore {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    override suspend fun read(): String? = preferences.getString(VALUE, null)?.let(::decrypt)
+    override suspend fun read(): String? = preferences.getString(valueName, null)?.let(::decrypt)
 
     override suspend fun write(value: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encoded = Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)
-        check(preferences.edit().putString(VALUE, encoded).commit()) { "Unable to persist OpenAI credential" }
+        check(preferences.edit().putString(valueName, encoded).commit()) { "Unable to persist model credential" }
     }
 
-    override suspend fun clear() { check(preferences.edit().remove(VALUE).commit()) { "Unable to clear OpenAI credential" } }
+    override suspend fun clear() { check(preferences.edit().remove(valueName).commit()) { "Unable to clear model credential" } }
 
     private fun decrypt(encoded: String): String? = runCatching {
         val bytes = Base64.decode(encoded, Base64.NO_WRAP)
@@ -33,11 +33,11 @@ class AndroidOpenAiSecretStore(context: Context) : OpenAiSecretStore {
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance("AES", ANDROID_KEYSTORE).apply {
             init(
                 KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
+                    keyAlias,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
                 )
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -49,9 +49,9 @@ class AndroidOpenAiSecretStore(context: Context) : OpenAiSecretStore {
     }
 
     companion object {
-        private const val VALUE = "openai_api_key"
+        fun openAi(context: Context) = AndroidOpenAiSecretStore(context, "openai_api_key", "dark_lord_openai_api_key")
+        fun claude(context: Context) = AndroidOpenAiSecretStore(context, "claude_api_key", "dark_lord_claude_api_key")
         private const val PREFERENCES = "dark_lord_secure_credentials"
-        private const val KEY_ALIAS = "dark_lord_openai_api_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12

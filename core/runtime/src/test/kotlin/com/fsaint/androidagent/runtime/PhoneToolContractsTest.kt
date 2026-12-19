@@ -25,7 +25,7 @@ class PhoneToolContractsTest {
             "microphone.record" to setOf("durationMs", "sampleRateHz", "maxBytes"),
             "microphone.start" to setOf("sampleRateHz", "maxBytes"),
             "python.run" to setOf("name", "arguments"),
-            "jobs.start" to setOf("type", "durationMs", "maxBytes", "cameraId", "maxWidth", "maxHeight", "code", "arguments"),
+            "jobs.start" to setOf("type", "durationMs", "maxBytes", "cameraId", "maxWidth", "maxHeight", "code", "arguments", "sendWhenDone"),
         )
         cases.forEach { (id, fields) -> assertEquals(fields, schema(id).getValue("properties").jsonObject.keys, id) }
         assertEquals(emptySet(), required(schema("camera.capture")))
@@ -58,10 +58,10 @@ class PhoneToolContractsTest {
     }
 
     @Test fun onlyObservationalOperationsCanBeRetried() {
-        listOf("device.battery", "wifi.scan", "browser.open", "browser.search", "accessibility.inspect", "jobs.status", "artifact.metadata").forEach {
+        listOf("location.current", "sensors.read", "device.battery", "wifi.scan", "browser.open", "browser.search", "accessibility.inspect", "jobs.status", "artifact.metadata").forEach {
             assertTrue(PhoneToolContracts.isReadOnly(it), it)
         }
-        listOf("sms.reply", "telegram.send_photo", "camera.capture", "microphone.record", "python.exec", "python.run", "jobs.start", "audio.volume", "browser.back").forEach {
+        listOf("sms.reply", "telegram.send_photo", "telegram.send_file", "camera.capture", "microphone.record", "python.exec", "python.run", "jobs.start", "audio.volume", "browser.back").forEach {
             assertFalse(PhoneToolContracts.isReadOnly(it), it)
         }
     }

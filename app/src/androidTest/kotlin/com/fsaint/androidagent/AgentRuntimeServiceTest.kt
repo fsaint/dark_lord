@@ -310,7 +310,7 @@ private class RecordingForegroundController(
         events += "foreground.stop"
     }
 
-    override fun startMedia(jobId: String) {
+    override fun startMedia(jobId: String, video: Boolean) {
         events += "foreground.startMedia:$jobId"
     }
 

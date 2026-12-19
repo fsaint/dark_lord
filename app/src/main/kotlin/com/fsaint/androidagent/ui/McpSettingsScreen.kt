@@ -1,28 +1,15 @@
 package com.fsaint.androidagent.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.fsaint.androidagent.data.McpConfigurationEntity
-import kotlinx.coroutines.launch
 import com.fsaint.androidagent.mcp.McpConnectionState
+import kotlinx.coroutines.launch
 
 data class McpServerDraft(val name: String, val endpoint: String, val oauthTokenEndpoint: String, val clientId: String)
 
@@ -38,49 +25,45 @@ fun McpSettingsScreen(
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("") }
-    var tokenEndpoint by remember { mutableStateOf("") }
-    var clientId by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
-    DarkLordTheme {
-        Column(Modifier.widthIn(max = 840.dp).fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("MCP servers", style = MaterialTheme.typography.headlineSmall)
-            Text("Connect no-auth HTTPS Streamable HTTP MCP servers. The owner can use discovered tools; other principals need an MCP grant. Saving a server does not mean it is connected.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Add server", style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(name, { name = it }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(endpoint, { endpoint = it }, label = { Text("HTTPS endpoint") }, supportingText = { Text("Example: https://mcp.example.com/mcp") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(tokenEndpoint, { tokenEndpoint = it }, label = { Text("OAuth token endpoint (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(clientId, { clientId = it }, label = { Text("OAuth client ID (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    Text("OAuth fields are retained for future sign-in support. Authentication is not implemented yet.", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = {
-                        scope.launch {
-                            onAdd(McpServerDraft(name.trim(), endpoint.trim(), tokenEndpoint.trim(), clientId.trim())).onSuccess {
-                                name = ""; endpoint = ""; tokenEndpoint = ""; clientId = ""; message = "Server saved. Checking its tools…"
-                            }.onFailure { message = it.message ?: "Could not save server." }
-                        }
-                    }, modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank() && endpoint.startsWith("https://")) { Text("Save MCP server") }
-                }
+    SettingsPageScaffold(SettingsPage.SERVICES.title, onBack) {
+        Explanation("MCP servers give Dark Lord new abilities, such as your email or calendar. Servers that need you to sign in, like Helm, can't be connected yet.")
+        configurations.forEach { config ->
+            val address = config.configuration.toString(Charsets.UTF_8).substringBefore('\u0000').substringBefore('?')
+            ServiceCard(config.name, address, connectionStates[config.id] ?: McpConnectionState(),
+                onRefresh = { scope.launch { runCatching { onRefresh(config.id) }.onFailure { message = "Could not check ${config.name}." } } },
+                onRemove = { scope.launch { runCatching { onDelete(config.id) }.onFailure { message = "Could not remove ${config.name}." } } })
+        }
+        SectionTitle("Add a service")
+        OutlinedTextField(name, { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Server address") }, supportingText = { Text("Starts with https://") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(enabled = name.isNotBlank() && endpoint.trim().startsWith("https://"), onClick = {
+            scope.launch {
+                onAdd(McpServerDraft(name.trim(), endpoint.trim(), "", ""))
+                    .onSuccess { name = ""; endpoint = ""; message = "Saved. Checking what it can do…" }
+                    .onFailure { message = it.message ?: "Could not save the service." }
             }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            configurations.forEach { config ->
-                val endpointText = config.configuration.toString(Charsets.UTF_8).substringBefore('\u0000').substringBefore('?')
-                val status = connectionStates[config.id] ?: McpConnectionState()
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(config.name, style = MaterialTheme.typography.titleMedium)
-                        Text(endpointText, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(status.message, color = if (status.status in setOf("READY", "SAVED", "CONNECTING", "NO_TOOLS")) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-                        status.checkedAt?.let { Text("Last checked: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))}", style = MaterialTheme.typography.bodySmall) }
-                        if (status.toolNames.isNotEmpty()) Text("Tools (${status.toolNames.size}):\n" + status.toolNames.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(enabled = status.status != "CONNECTING", onClick = { scope.launch { runCatching { onRefresh(config.id) }.onFailure { message = "Could not refresh the server." } } }) { Text("Refresh") }
-                            OutlinedButton(onClick = { scope.launch { runCatching { onDelete(config.id) }.onFailure { message = "Could not remove the server." } } }) { Text("Remove") }
-                        }
-                    }
-                }
+        }) { Text("Add service") }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun ServiceCard(name: String, address: String, state: McpConnectionState, onRefresh: () -> Unit, onRemove: () -> Unit) {
+    var showTools by remember { mutableStateOf(false) }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            StatusLine(PageStatus(state.message, when (state.status) { "READY" -> Health.GOOD; "SAVED", "CONNECTING", "NO_TOOLS" -> Health.OFF; else -> Health.ATTENTION }))
+            state.checkedAt?.let { Text("Checked ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (showTools) Text(state.toolNames.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+            Row {
+                if (state.toolNames.isNotEmpty()) TextButton(onClick = { showTools = !showTools }) { Text(if (showTools) "Hide tools" else "Show ${state.toolNames.size} tools") }
+                TextButton(enabled = state.status != "CONNECTING", onClick = onRefresh) { Text("Check") }
+                TextButton(onClick = onRemove) { Text("Remove") }
             }
-            Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
         }
     }
 }

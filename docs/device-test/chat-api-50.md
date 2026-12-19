@@ -4,7 +4,7 @@ The suite sends natural-language requests through Dark Lord's `/chat` endpoint a
 
 ## Run
 
-Enable **Local chat API** in Dark Lord, then run:
+Enable **Local chat API** in Dark Lord's **Settings › Advanced**, then run:
 
 ```bash
 python3 tools/chat_api_test.py --report /private/tmp/chat-api-report.json

@@ -1,13 +1,7 @@
 package com.fsaint.androidagent
 
 import com.fsaint.androidagent.artifacts.ArtifactStore
-import com.fsaint.androidagent.capabilities.audio.MicrophoneAdapter
-import com.fsaint.androidagent.capabilities.audio.MicrophoneCapability
-import com.fsaint.androidagent.capabilities.audio.MicrophoneLevelOutcome
-import com.fsaint.androidagent.capabilities.audio.MicrophoneOperationOutcome
-import com.fsaint.androidagent.capabilities.audio.MicrophonePermission
-import com.fsaint.androidagent.capabilities.audio.MicrophoneStartRequest
-import com.fsaint.androidagent.capabilities.audio.MicrophoneStopOutcome
+import com.fsaint.androidagent.capabilities.audio.AudioFileRecorder
 import com.fsaint.androidagent.capabilities.camera.VideoClip
 import com.fsaint.androidagent.model.ToolCall
 import com.fsaint.androidagent.model.ToolError
@@ -19,6 +13,8 @@ import kotlin.test.assertNotNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.advanceTimeBy
 
 class BackgroundJobManagerTest {
     @Test
@@ -83,7 +79,7 @@ class BackgroundJobManagerTest {
         val manager = manager(
             scope = backgroundScope,
             foreground = object : MediaJobForeground {
-                override suspend fun start(jobId: String) = acknowledgement.await()
+                override suspend fun start(jobId: String, video: Boolean) = acknowledgement.await()
                 override fun stop(jobId: String) = Unit
             },
             startVideo = { startCalls += 1; ToolResult(success = true, payload = Unit) },
@@ -175,8 +171,8 @@ class BackgroundJobManagerTest {
 
     @Test
     fun cancelRunningAudioJobStopsMicrophone() = runTest {
-        val mic = CountingMicrophone()
-        val manager = manager(scope = backgroundScope, microphone = mic)
+        val mic = FakeAudioRecorder()
+        val manager = manager(scope = backgroundScope, audio = mic)
         val started = manager.start(ToolCall("jobs.start", mapOf("type" to "audio", "durationMs" to "600000")))
         runCurrent()
 
@@ -196,15 +192,98 @@ class BackgroundJobManagerTest {
         assertEquals(BackgroundJobStatus.INTERRUPTED.name, (manager.status("job_py").payload as Map<*, *>)["status"])
     }
 
-    private class CountingMicrophone : MicrophoneAdapter {
+    @Test
+    fun stoppedAudioIsKeptAndSentToTheOwnerWithoutPolling() = runTest {
+        val audio = FakeAudioRecorder()
+        val delivery = FakeDelivery()
+        val manager = manager(scope = backgroundScope, audio = audio, delivery = delivery)
+        val started = manager.start(ToolCall("jobs.start", mapOf("type" to "audio", "sendWhenDone" to "true")))
+        runCurrent()
+
+        val stopped = manager.stop(null, "audio").payload as Map<*, *>
+        runCurrent()
+
+        assertEquals(BackgroundJobStatus.COMPLETED.name, stopped["status"])
+        assertEquals("audio/mp4", (stopped["artifact"] as Map<*, *>)["mimeType"])
+        assertEquals(listOf((stopped["artifact"] as Map<*, *>)["id"]), delivery.sent)
+        assertEquals("Sent to Telegram", (manager.status(jobId(started)).payload as Map<*, *>)["delivery"])
+    }
+
+    @Test
+    fun timedVideoIsSentWhenItFinishesAndRetriesAnInterruptedUpload() = runTest {
+        val delivery = FakeDelivery(failures = 2)
+        val clip = Files.createTempFile("clip", ".mp4").toFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val manager = manager(scope = backgroundScope, delivery = delivery,
+            startVideo = { ToolResult(true, Unit) }, stopVideo = { ToolResult(true, VideoClip(clip, "video/mp4", 1280, 720, 15_000)) })
+        val started = manager.start(ToolCall("jobs.start", mapOf("type" to "video", "durationMs" to "15000", "sendWhenDone" to "true")))
+
+        advanceTimeBy(14_999); runCurrent()
+        assertEquals(0, delivery.sent.size)
+        advanceTimeBy(60_000); runCurrent()
+
+        assertEquals(3, delivery.sent.size)
+        assertEquals("Sent to Telegram", (manager.status(jobId(started)).payload as Map<*, *>)["delivery"])
+        assertEquals(emptyList(), delivery.told)
+    }
+
+    @Test
+    fun recordingThatCannotBeSentSaysSoAtTheStart() = runTest {
+        val delivery = FakeDelivery(problem = "Telegram bot token is not saved.")
+        val manager = manager(scope = backgroundScope, delivery = delivery)
+
+        val started = manager.start(ToolCall("jobs.start", mapOf("type" to "audio", "durationMs" to "1000", "sendWhenDone" to "true")))
+        advanceTimeBy(2_000); runCurrent()
+
+        assertTrue((started.payload as Map<*, *>)["delivery"].toString().contains("bot token"))
+        assertEquals(emptyList(), delivery.sent)
+    }
+
+    @Test
+    fun failedRecordingIsReportedInsteadOfGoingQuiet() = runTest {
+        val delivery = FakeDelivery()
+        val manager = manager(scope = backgroundScope, audio = FakeAudioRecorder(startError = ToolError.PERMISSION_REQUIRED), delivery = delivery)
+
+        manager.start(ToolCall("jobs.start", mapOf("type" to "audio", "sendWhenDone" to "true")))
+        runCurrent()
+
+        assertEquals(1, delivery.told.size)
+        assertTrue(delivery.told.single().contains("PERMISSION_REQUIRED"))
+    }
+
+    @Test
+    fun cancelledRecordingIsNeitherSentNorReportedAsFailed() = runTest {
+        val delivery = FakeDelivery()
+        val manager = manager(scope = backgroundScope, delivery = delivery)
+        val started = manager.start(ToolCall("jobs.start", mapOf("type" to "audio", "sendWhenDone" to "true")))
+        runCurrent()
+
+        manager.cancel(jobId(started)); runCurrent()
+
+        assertEquals(emptyList(), delivery.sent)
+        assertEquals(emptyList(), delivery.told)
+    }
+
+    private class FakeDelivery(private val problem: String? = null, private var failures: Int = 0) : RecordingDelivery {
+        val sent = mutableListOf<String>()
+        val told = mutableListOf<String>()
+        override suspend fun problem() = problem
+        override suspend fun send(artifactId: String): ToolResult<Any> {
+            sent += artifactId
+            return if (failures-- > 0) ToolResult(false, error = ToolError.NETWORK_ERROR, recoverable = true) else ToolResult(true, "sent")
+        }
+        override suspend fun tell(text: String) { told += text }
+    }
+
+    private class FakeAudioRecorder(private val startError: ToolError? = null) : AudioFileRecorder {
         var stops = 0
         private var recording = false
-        override fun permission() = MicrophonePermission.GRANTED
-        override fun supported() = true
-        override fun recording() = recording
-        override suspend fun start(request: MicrophoneStartRequest): MicrophoneOperationOutcome { recording = true; return MicrophoneOperationOutcome.Success }
-        override suspend fun stop(): MicrophoneStopOutcome { stops++; recording = false; return MicrophoneStopOutcome.NotRecording }
-        override fun level() = MicrophoneLevelOutcome.NotRecording
+        override fun start(maxDurationMs: Long, maxBytes: Long): ToolError? { recording = startError == null; return startError }
+        override fun stop(): java.io.File? {
+            stops++
+            if (!recording) return null
+            recording = false
+            return Files.createTempFile("audio", ".m4a").toFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        }
     }
 
     private fun manager(
@@ -214,10 +293,12 @@ class BackgroundJobManagerTest {
         lease: MediaResourceLease = MediaResourceCoordinator(),
         startVideo: suspend (com.fsaint.androidagent.capabilities.camera.VideoStartRequest) -> ToolResult<Unit> = { ToolResult(false, error = ToolError.UNSUPPORTED) },
         stopVideo: suspend () -> ToolResult<VideoClip> = { ToolResult(false, error = ToolError.APP_NOT_RUNNING) },
-        microphone: MicrophoneAdapter = FakeMicrophoneAdapter,
+        audio: AudioFileRecorder = FakeAudioRecorder(),
+        delivery: RecordingDelivery? = null,
     ) = BackgroundJobManager(
         artifacts = ArtifactStore(Files.createTempDirectory("background-jobs").toFile()),
-        microphone = MicrophoneCapability(microphone),
+        audio = audio,
+        delivery = delivery,
         scope = scope,
         startVideo = startVideo,
         stopVideo = stopVideo,
@@ -234,7 +315,7 @@ class BackgroundJobManagerTest {
     private class FakeMediaForeground : MediaJobForeground {
         val started = mutableListOf<String>()
         val stopped = mutableListOf<String>()
-        override suspend fun start(jobId: String) { started += jobId }
+        override suspend fun start(jobId: String, video: Boolean) { started += jobId }
         override fun stop(jobId: String) { stopped += jobId }
     }
 
@@ -242,14 +323,5 @@ class BackgroundJobManagerTest {
         private val jobs = linkedMapOf<String, BackgroundJob>()
         override fun load(): List<BackgroundJob> = jobs.values.toList()
         override fun save(job: BackgroundJob) { jobs[job.id] = job }
-    }
-
-    private object FakeMicrophoneAdapter : MicrophoneAdapter {
-        override fun permission() = MicrophonePermission.GRANTED
-        override fun supported() = true
-        override fun recording() = false
-        override suspend fun start(request: MicrophoneStartRequest) = MicrophoneOperationOutcome.Success
-        override suspend fun stop() = MicrophoneStopOutcome.NotRecording
-        override fun level() = MicrophoneLevelOutcome.NotRecording
     }
 }

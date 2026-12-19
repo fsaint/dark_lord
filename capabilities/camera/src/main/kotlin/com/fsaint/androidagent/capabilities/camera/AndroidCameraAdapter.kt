@@ -172,6 +172,7 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
                 height = size.height,
                 maxDurationMs = request.maxDurationMs,
                 maxBytes = request.maxBytes,
+                orientationDegrees = cameraManager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0,
             )
             val recorderSession = VideoRecorderSession(appContext, configuration, handler) {
                 handler.post { stopVideoAtLimit() }
@@ -381,6 +382,8 @@ class AndroidCameraAdapter(context: Context) : CameraAdapter {
                         val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                             addTarget(reader.surface)
                             set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                            // Upright for a phone held in portrait; without this every photo arrives sideways.
+                            set(CaptureRequest.JPEG_ORIENTATION, cameraManager.getCameraCharacteristics(camera.id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0)
                         }.build()
                         session.capture(
                             request,

@@ -49,6 +49,7 @@ interface ChatDao {
     @Query("SELECT COALESCE(MAX(sequence), -1)+1 FROM chat_messages WHERE chatId=:id") suspend fun nextSequence(id: String): Long
     @Query("UPDATE chat_requests SET state=:state WHERE id=:id") suspend fun finish(id: String, state: String)
     @Query("UPDATE chat_requests SET state='INTERRUPTED' WHERE state='RUNNING'") suspend fun recover()
+    @Query("DELETE FROM chat_messages WHERE requestId=:requestId AND role IN ('tool','status')") suspend fun deleteTurnRecords(requestId: String)
     @Query("SELECT * FROM chat_requests WHERE state='RUNNING'") suspend fun runningRequests(): List<ChatRequestEntity>
 }
 
@@ -124,6 +125,17 @@ class ChatRepository(private val database: AgentDatabase, private val clock: () 
         if (text.isNotBlank()) dao.insertMessage(ChatMessageEntity(UUID.randomUUID().toString(), request.chatId, requestId, dao.nextSequence(request.chatId), if (state == "COMPLETE") "assistant" else "status", text))
         dao.finish(requestId, state)
         dao.touch(request.chatId, clock())
+    }
+    override suspend fun resume(ownerId: String, requestId: String): Boolean = database.withTransaction {
+        val request = dao.request(requestId) ?: return@withTransaction false
+        owned(ownerId, request.chatId)
+        if (request.state != "INTERRUPTED" || dao.active(request.chatId) > 0) return@withTransaction false
+        // Effects are reserved before a tool runs, so this list includes one cut off mid-action.
+        if (!database.eventDao().toolsStartedFor(requestId).all(PhoneToolContracts::isSafeToRepeat)) return@withTransaction false
+        database.eventDao().deleteToolEffects(requestId)
+        dao.deleteTurnRecords(requestId)
+        dao.finish(requestId, "RUNNING")
+        true
     }
     override suspend fun attachPhoto(ownerId: String, requestId: String, artifactId: String, current: () -> Boolean) = database.withTransaction {
         checkCurrent(current)

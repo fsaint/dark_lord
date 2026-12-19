@@ -5,7 +5,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import com.fsaint.androidagent.ui.OpenAssistantScreen
+import com.fsaint.androidagent.diagnostics.DiagnosticsRepository
+import com.fsaint.androidagent.ui.DebugScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,11 +19,7 @@ class ScreenCaptureConsentUiTest {
     fun screenCaptureConsentIsStartedOnlyAfterExplicitButtonTap() {
         var requests = 0
         compose.setContent {
-            OpenAssistantScreen(
-                onRequestAssistantRole = {},
-                onRequestCapabilityPermissions = {},
-                onRequestScreenCapture = { requests += 1 },
-            )
+            DebugScreen(DiagnosticsRepository(), onBack = {}, onRequestScreenCapture = { requests += 1 })
         }
 
         assertEquals(0, requests)

@@ -180,6 +180,25 @@ class ConversationHarnessTest {
         assertEquals(listOf("12345", null), recipients)
     }
 
+    @Test fun sendFileFindsTheVideoAStoppedJobProducedAndOnlyGoesToTheCurrentChat() = runTest {
+        var sent: ToolCall? = null
+        val model = ScriptedConversationModel(
+            ConversationResponse.Tool(ToolCall("jobs.stop", mapOf("type" to "video"))),
+            ConversationResponse.Tool(ToolCall("telegram.send_file", mapOf("chatId" to "999"))),
+            ConversationResponse.Final("sent"),
+        )
+        val telegramSession = ScopeRegistry().sessionFor(Principal("owner", null, PrincipalRole.OWNER), "TELEGRAM")
+        val harness = ConversationHarness(model, router(
+            "jobs.stop" to { ToolResult(true, mapOf("status" to "COMPLETED", "artifact" to mapOf("id" to "artifact_clip", "mimeType" to "video/mp4")), verification = VerificationState.VERIFIED) },
+            "telegram.send_file" to { call -> sent = call; ToolResult(true, "ok", verification = VerificationState.VERIFIED) },
+        ))
+
+        harness.run(ConversationRequest(telegramSession, event.copy(source = "12345", payload = mapOf("sender" to "12345")),
+            context.copy(resources = setOf("jobs.stop", "telegram.send_file")), "stop and send it"))
+
+        assertEquals(mapOf("chatId" to "12345", "artifactId" to "artifact_clip"), sent?.arguments)
+    }
+
     @Test fun blankArtifactUsesPhotoCapturedThisTurn() = runTest {
         var sentArtifact: String? = null
         val photo = object : com.fsaint.androidagent.model.ArtifactRef { override val id = "artifact_new"; override val mimeType = "image/jpeg" }

@@ -56,11 +56,11 @@ object PhoneToolContracts {
         tool("screen.capture", "Capture the current screen as JPEG after Android screen capture consent; returns image bytes and dimensions.", properties = imageLimits(1080, 2400, 2_000_000, 2160, 4320, 4_000_000))
         tool("camera.list", "List available camera ids, lens directions and supported camera capabilities.", true)
         tool("camera.capture", "Capture a still JPEG photo and save it as an artifact. Returns an artifact id for analysis or delivery.", properties = mapOf("cameraId" to cameraId) + imageLimits(1920, 1080, 4_000_000, 4096, 4096, 8_000_000))
-        tool("camera.startVideo", "Start bounded MP4 video recording with exclusive media access. Call camera.stopVideo to finish and get the video artifact; use jobs.start with type video for a timed background recording.", properties = mapOf("cameraId" to cameraId) + imageLimits(1280, 720, 16_000_000, 4096, 4096, 64_000_000) + mapOf("maxDurationMs" to integer("Maximum video duration in milliseconds.", 1, 600000, 60000)))
+        tool("camera.startVideo", "Start bounded MP4 video recording with exclusive media access. Call camera.stopVideo to finish and get the video artifact; prefer jobs.start with type video, which keeps recording while the phone is locked and can send the result.", properties = mapOf("cameraId" to cameraId) + imageLimits(1280, 720, 45_000_000, 4096, 4096, 48_000_000) + mapOf("maxDurationMs" to integer("Maximum video duration in milliseconds.", 1, 600000, 60000)))
         tool("camera.stopVideo", "Stop the active direct video recording and save it as an artifact; returns the artifact id. Does not stop a background job.")
         tool("camera.setTorch", "Enable or disable the flashlight for a specific camera id from camera.list.", required = listOf("cameraId", "enabled"), properties = mapOf("cameraId" to text("Exact camera id from camera.list."), "enabled" to boolean("True turns the flashlight on; false turns it off.")))
         tool("microphone.record", "Record a short microphone clip and save it as an audio/wav artifact. Returns an artifact id.", properties = mapOf("durationMs" to integer("Recording duration in milliseconds.", 100, 10000, 3000), "sampleRateHz" to sampleRate, "maxBytes" to integer("Maximum PCM bytes before WAV encoding.", 8000, 1000000, 320000)))
-        tool("microphone.start", "Start direct microphone recording with exclusive media access. Call microphone.stop to obtain PCM audio; use jobs.start for a background WAV artifact.", properties = mapOf("sampleRateHz" to sampleRate, "maxBytes" to integer("Maximum captured PCM bytes.", 1, 1000000, 320000)))
+        tool("microphone.start", "Start direct microphone recording with exclusive media access. Call microphone.stop to obtain PCM audio; prefer jobs.start with type audio for anything longer than 10 seconds.", properties = mapOf("sampleRateHz" to sampleRate, "maxBytes" to integer("Maximum captured PCM bytes.", 1, 1000000, 320000)))
         tool("microphone.stop", "Stop the active direct microphone recording and return the captured PCM clip; does not stop a background job.")
         tool("microphone.level", "Read the microphone input level while a recording is active.", true)
         tool("audio.play", "Play base64-encoded signed 16-bit little-endian PCM samples on the phone.", required = listOf("pcmBase64"), properties = mapOf("pcmBase64" to text("Base64 encoded raw PCM S16LE audio bytes, without a WAV header."), "sampleRateHz" to sampleRate, "channelCount" to integer("Number of interleaved PCM channels.", 1, 2, 1)))
@@ -72,8 +72,12 @@ object PhoneToolContracts {
         tool("bluetooth.devices", "List paired Bluetooth device names and addresses when permission is granted. Connection state is not measured by this adapter.", true)
         tool("wifi.status", "Read whether Wi-Fi is enabled and connected. The current adapter does not return the network SSID.", true)
         tool("wifi.scan", "Request a Wi-Fi scan and return the currently available scan results, which may be cached. Requires location permission, location enabled and Wi-Fi enabled.", true)
-        tool("location.status", "Read location provider availability and the last known location when permitted; does not request a fresh location fix.", true)
-        tool("sensors.list", "List up to 100 available phone sensors and their descriptions; does not collect sensor samples.", true)
+        tool("location.status", "Read location provider availability and the last known location when permitted; does not request a fresh position. Use location.current for where the phone is now.", true)
+        tool("location.current", "Find where the phone is now: coordinates, accuracy in meters, and a map link. Can take up to 30 seconds. When fresh is false this is the last known position; say how old it is.", true)
+        tool("sensors.list", "List up to 100 available phone sensors and their descriptions. Use sensors.read for actual values.", true)
+        tool("sensors.read", "Read live values from one phone sensor, with units. Returns latest, average, min and max per axis. Use compass for heading, hinge_angle for how far the phone is folded, light for room brightness, pressure for barometric pressure, accelerometer for movement.", true, listOf("sensor"), mapOf(
+            "sensor" to choice("Sensor to read.", "accelerometer", "gyroscope", "magnetometer", "gravity", "linear_acceleration", "compass", "light", "pressure", "proximity", "step_counter", "hinge_angle", "ambient_temperature", "relative_humidity"),
+            "durationMs" to integer("How long to sample. Use longer to observe movement or change.", 100, 30000, 1000)))
         tool("nfc.status", "Read whether NFC is supported and enabled on the phone.", true)
         tool("usb.status", "Read USB host status and the count of attached USB devices, capped at 100; does not return individual device details.", true)
         tool("contacts.list", "Read up to 100 contacts accessible to the app when contacts permission is granted.", true)
@@ -89,9 +93,10 @@ object PhoneToolContracts {
         tool("python.list", "List the names of saved Python scripts in the phone workspace.", true)
         tool("python.run", "Execute a previously saved Python script by name with optional input arguments. Scripts can call authorized phone tools and create artifacts.", required = listOf("name"), properties = mapOf("name" to scriptName, "arguments" to arguments))
         tool("python.delete", "Delete a saved Python script from the phone workspace by name.", required = listOf("name"), properties = mapOf("name" to scriptName))
-        tool("jobs.start", "Start a background audio, video or Python job and return its jobId. Audio can run until jobs.stop; video returns an MP4 artifact. Poll jobs.status for actual completion. Sensor/radio log types currently only wait and do not produce observations.", required = listOf("type"), properties = mapOf(
-            "type" to jobType, "durationMs" to integer("Optional duration in milliseconds: audio up to 3600000 (omitted runs until stopped), video up to 600000 (default 60000), placeholder log jobs up to 3600000 (default 10000).", 1, 3600000),
-            "maxBytes" to integer("Maximum recording bytes: audio defaults to 320000 (at most 1000000); video defaults to 16000000 (at most 64000000).", 1, 64000000),
+        tool("jobs.start", "Start a background audio, video or Python job and return its jobId. Audio returns an M4A artifact and video an MP4 with sound. Set sendWhenDone to deliver the finished recording to the owner's Telegram automatically: then reply right away instead of polling. The result's delivery field says whether it can be sent. jobs.stop ends a recording early and keeps it.", required = listOf("type"), properties = mapOf(
+            "type" to jobType, "durationMs" to integer("Optional duration in milliseconds: audio up to 3600000 (omitted records until jobs.stop, at most one hour), video up to 600000 (default 60000). When the owner gives no length and will say when to stop a video, use 600000.", 1, 3600000),
+            "maxBytes" to integer("Maximum recording bytes. Omit it: the default fits the requested length into what Telegram accepts.", 1, 48000000),
+            "sendWhenDone" to boolean("True sends the finished audio or video to the owner on Telegram. Use it whenever the owner wants to receive the recording."),
             "cameraId" to cameraId, "maxWidth" to integer("Video maximum width in pixels.", 1, 4096, 1280), "maxHeight" to integer("Video maximum height in pixels.", 1, 4096, 720), "code" to code, "arguments" to arguments),
             constraints = conditionalRequired("type", "python", "code"))
         tool("jobs.status", "Read a background job's actual status, progress, error and resulting artifact when available.", true, listOf("jobId"), mapOf("jobId" to jobId))
@@ -99,6 +104,7 @@ object PhoneToolContracts {
         tool("jobs.stop", "Stop a background job, preserving a completed media artifact when possible. Supply jobId or select the latest active job of a type.", properties = mapOf("jobId" to jobId, "type" to jobType), constraints = alternatives("jobId", "type"))
         tool("jobs.cancel", "Cancel a background job by id and report the resulting status.", required = listOf("jobId"), properties = mapOf("jobId" to jobId))
         tool("telegram.send_photo", "Send a saved photo to the owner on Telegram. Works from any channel; the app chooses the destination chat. Pass the artifact id shown in the photo label (artifact_...), or omit it to send the photo captured in this request.", properties = mapOf("artifactId" to artifactId))
+        tool("telegram.send_file", "Send any saved artifact (video, audio recording, photo, PDF, spreadsheet) to the owner on Telegram. Works from any channel; the app chooses the destination chat. Omit artifactId to send the file produced in this request.", properties = mapOf("artifactId" to artifactId))
     }
 
     val ids: Set<String> get() = contracts.keys
@@ -127,6 +133,8 @@ object PhoneToolContracts {
     }
     /** Conservative for mixed read/write tools and all script/media execution. */
     fun isReadOnly(id: String): Boolean = contracts[id]?.readOnly == true
+    /** Running it again after an interruption cannot repeat a side effect. Remote tools never qualify. */
+    fun isSafeToRepeat(id: String): Boolean = isReadOnly(id) || id == MCP_SEARCH_TOOL || id == MCP_INVENTORY_TOOL
 }
 
 private fun text(description: String, maxLength: Int? = null) = buildJsonObject {

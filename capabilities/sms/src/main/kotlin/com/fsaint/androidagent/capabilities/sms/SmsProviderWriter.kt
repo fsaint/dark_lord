@@ -44,11 +44,14 @@ internal fun persistAndPublish(action: String, messages: List<InboundSms>, subsc
             provider.insert(SmsBox.INBOX, sender, parts.joinToString("") { it.body }, parts.first().timestampMs, subscriptionId)
         }
     }
-    messages.forEachIndexed { index, message ->
+    // One broadcast is one text: its PDUs are the carrier's fragments, not separate messages.
+    messages.groupBy { it.sender }.map { (sender, parts) ->
+        InboundSms(sender, parts.joinToString("") { it.body }, parts.first().timestampMs)
+    }.forEach { message ->
         val source = message.sender.ifBlank { UNKNOWN_SMS_SOURCE }
         sink.publish(
             AgentEvent(
-                id = inboundEventId(subscriptionId, message.timestampMs, source, index),
+                id = inboundEventId(subscriptionId, message.timestampMs, source, message.body),
                 type = "sms.received",
                 source = source,
                 occurredAtEpochMs = message.timestampMs,

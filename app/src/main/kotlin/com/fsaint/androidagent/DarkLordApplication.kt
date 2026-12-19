@@ -17,6 +17,7 @@ import com.fsaint.androidagent.capabilities.accessibility.AndroidAccessibilityAd
 import com.fsaint.androidagent.capabilities.apps.AppsCapability
 import com.fsaint.androidagent.capabilities.apps.PackageManagerAppsAdapter
 import com.fsaint.androidagent.capabilities.audio.AndroidAudioAdapter
+import com.fsaint.androidagent.capabilities.audio.AndroidAudioFileRecorder
 import com.fsaint.androidagent.capabilities.audio.AndroidMicrophoneAdapter
 import com.fsaint.androidagent.capabilities.audio.AudioCapability
 import com.fsaint.androidagent.capabilities.audio.MicrophoneCapability
@@ -76,6 +77,9 @@ import com.fsaint.androidagent.runtime.ConversationResult
 import com.fsaint.androidagent.runtime.ConversationHarness
 import com.fsaint.androidagent.runtime.ConversationImage
 import com.fsaint.androidagent.runtime.ConversationRequest
+import com.fsaint.androidagent.runtime.CLAUDE_KEY_PREFIX
+import com.fsaint.androidagent.runtime.ClaudeHttpClient
+import com.fsaint.androidagent.runtime.FallbackConversationModel
 import com.fsaint.androidagent.runtime.OpenAiHttpClient
 import com.fsaint.androidagent.runtime.OwnerOnlyOpenAiCredentialStore
 import com.fsaint.androidagent.runtime.OwnerOnlyTelegramBotCredentialStore
@@ -86,6 +90,10 @@ import com.fsaint.androidagent.telegram.TelegramUpdateService
 import com.fsaint.androidagent.telegram.SharedPreferencesTelegramUpdateCheckpointStore
 import com.fsaint.androidagent.telegram.IdempotentTelegramInboundEventSink
 import com.fsaint.androidagent.telegram.TelegramInboundEventSink
+import com.fsaint.androidagent.capabilities.sms.boundedSmsBody
+import com.fsaint.androidagent.communications.DurableInbox
+import com.fsaint.androidagent.communications.InboxStore
+import com.fsaint.androidagent.communications.WakeLockKeepAwake
 import java.util.concurrent.ConcurrentHashMap
 import com.fsaint.androidagent.oem.samsungflip3.AgentSurfaceRegistry
 import com.fsaint.androidagent.oem.samsungflip3.AndroidDisplayProvider
@@ -111,6 +119,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
@@ -220,16 +229,18 @@ class DarkLordApplication : Application() {
     private val backgroundJobs: BackgroundJobManager by lazy {
         BackgroundJobManager(
             artifacts = artifactStore,
-            microphone = microphoneCapability,
+            audio = AndroidAudioFileRecorder(this),
             scope = applicationScope,
             startVideo = cameraCapability::startVideo,
             stopVideo = cameraCapability::stopVideo,
             stateStore = SharedPreferencesBackgroundJobStateStore(this),
             mediaForeground = mediaForeground,
             mediaLease = mediaLease,
+            delivery = telegramFileSender,
+            keepAwake = WakeLockKeepAwake(this),
         ) { arguments -> pythonRuntime.handlers().getValue("python.exec")(ToolCall("python.exec", arguments)) }
     }
-    private val telegramPhotoSender by lazy { TelegramPhotoSender(telegramBotCredentials, artifactStore) { telegramOwnerChat.read() } }
+    private val telegramFileSender by lazy { TelegramFileSender(telegramBotCredentials, artifactStore, sendText = { chat, text -> telegramReplies.send("TELEGRAM", chat, text) }) { telegramOwnerChat.read() } }
     private val durableState by lazy { DurableStateRepository(database.durableStateDao()) }
     private val agentTools: ScopedToolRouter by lazy {
         ScopedToolRouter(
@@ -250,11 +261,16 @@ class DarkLordApplication : Application() {
                 artifactStore.handlers() +
                 pythonRuntime.handlers() +
                 backgroundJobs.handlers() +
-                telegramPhotoSender.handlers(),
+                telegramFileSender.handlers(),
             scopes,
         )
     }
-    private val openAiCredentials by lazy { OwnerOnlyOpenAiCredentialStore(AndroidOpenAiSecretStore(this)) }
+    private val modelCredentials by lazy {
+        mapOf(
+            ModelProvider.OPENAI to OwnerOnlyOpenAiCredentialStore(AndroidOpenAiSecretStore.openAi(this)),
+            ModelProvider.CLAUDE to OwnerOnlyOpenAiCredentialStore(AndroidOpenAiSecretStore.claude(this)) { it.startsWith(CLAUDE_KEY_PREFIX) },
+        )
+    }
     val telegramBotCredentials by lazy { OwnerOnlyTelegramBotCredentialStore(AndroidTelegramBotSecretStore(this)) }
     private val telegramClient by lazy { TelegramBotClient(UrlConnectionTelegramTransport(), telegramBotCredentials) }
     private val telegramReplies by lazy { TelegramReplySender(telegramClient) }
@@ -265,21 +281,55 @@ class DarkLordApplication : Application() {
             scope = applicationScope,
             eventSink = IdempotentTelegramInboundEventSink(
                 eventState = eventStore::deliveryState,
-                delegate = com.fsaint.androidagent.telegram.DurableAsyncTelegramSink(
-                    record = eventStore::enqueue,
-                    launch = { block -> runtimeCoordinator.launch(block) },
-                    dispatch = { event, channel -> dispatchNow(event, channel) },
-                ),
+                delegate = TelegramInboundEventSink { event, _ -> acceptMessage(event) },
             ),
             checkpointStore = SharedPreferencesTelegramUpdateCheckpointStore(this),
         )
     }
     private val telegramUpdatesLifecycle by lazy { TelegramUpdatesLifecycle(telegramUpdates) }
     private val runtimeCoordinator: AgentRuntimeCoordinator by lazy {
-        AgentRuntimeCoordinator(telegramUpdatesLifecycle, serviceOwnedRuntimeWork)
+        AgentRuntimeCoordinator(telegramUpdatesLifecycle, serviceOwnedRuntimeWork, whileRunning = {
+            // Answers whatever was left over from before this start, then retries failed replies.
+            while (true) {
+                DurableInbox.channels.forEach(::answerStoredMessages)
+                delay(INBOX_SWEEP_MS)
+            }
+        })
+    }
+    private val inboxPreferences by lazy { getSharedPreferences("inbox", MODE_PRIVATE) }
+    private val inbox by lazy {
+        DurableInbox(
+            store = object : InboxStore {
+                override suspend fun enqueue(event: AgentEvent) = eventStore.enqueue(event)
+                override suspend fun pending(type: String) = eventStore.pending(type)
+                override suspend fun complete(eventId: String) = eventStore.markCompleted(eventId)
+            },
+            keepAwake = WakeLockKeepAwake(this),
+            dispatch = ::dispatchNow,
+            prepare = {
+                // Builds before the inbox abandoned messages without closing them. Never answer those now.
+                if (!inboxPreferences.getBoolean("started", false)) {
+                    eventStore.completeAll()
+                    check(inboxPreferences.edit().putBoolean("started", true).commit()) { "Could not prepare the inbox" }
+                }
+            },
+        )
     }
     val modelSettings by lazy { ModelSettings(this) }
-    private val conversationModel by lazy { OpenAiHttpClient(UrlConnectionOpenAiTransport(), openAiCredentials, model = modelSettings::model) }
+    private val conversationModel by lazy {
+        val transport = UrlConnectionOpenAiTransport()
+        val clients = mapOf(
+            ModelProvider.OPENAI to OpenAiHttpClient(transport, modelCredentials.getValue(ModelProvider.OPENAI), model = { modelSettings.model(ModelProvider.OPENAI) }),
+            ModelProvider.CLAUDE to ClaudeHttpClient(transport, modelCredentials.getValue(ModelProvider.CLAUDE), model = { modelSettings.model(ModelProvider.CLAUDE) }),
+        )
+        FallbackConversationModel(
+            onFallback = { android.util.Log.w("DarkLordOpenAI", "${it.provider} could not answer (${it.error}); trying the other provider") },
+        ) {
+            // The owner's choice, then the other provider if it has a key.
+            val chosen = modelSettings.provider()
+            (listOf(chosen) + ModelProvider.entries.filter { it != chosen && modelCredentials.getValue(it).hasKey() }).map(clients::getValue)
+        }
+    }
     private val conversationHarness by lazy {
         ConversationHarness(
             conversationModel,
@@ -335,7 +385,7 @@ class DarkLordApplication : Application() {
             telegram = telegramReplies,
             sms = object : com.fsaint.androidagent.runtime.ReplySender {
                 override suspend fun send(channel: String, recipient: String, text: String) {
-                    smsCapability.replySender.send(recipient, text)
+                    check(smsCapability.replySender.sendConfirmed(recipient, boundedSmsBody(text))) { "SMS reply was not sent" }
                 }
             },
         )
@@ -392,7 +442,8 @@ class DarkLordApplication : Application() {
         }
         BootRecoveryDependencies.coordinator = runtimeCoordinator
         SmsBroadcastReceiverDependencies.configure(object : SmsEventSink {
-            override fun publish(event: AgentEvent) = smsCapability.publish(event)
+            // Called off the main thread; returning means the text is stored.
+            override fun publish(event: AgentEvent) = runBlocking { acceptMessage(event) }
         })
         applicationScope.launch {
             smsCapability.events().collect { event -> dispatch(event, "SMS") }
@@ -584,7 +635,7 @@ class DarkLordApplication : Application() {
             onRecordMicrophone = recordAudioArtifactHandler(),
             storeVideo = { clip ->
                 require(clip.mimeType == "video/mp4") { "Unexpected video MIME type" }
-                artifactStore.store(clip.file.readBytes(), clip.mimeType)
+                artifactStore.storeFile(clip.file, clip.mimeType)
             },
         ).handlers()
 
@@ -614,6 +665,7 @@ class DarkLordApplication : Application() {
 
     /** Called by the service only after its camera|microphone foreground type is active. */
     fun acknowledgeBackgroundMediaForeground(jobId: String) { mediaForeground.acknowledge(jobId) }
+    fun refuseBackgroundMediaForeground(jobId: String, reason: String) { mediaForeground.refuse(jobId, reason) }
 
     /** Cancels and joins all application work after Telegram's polling boundary is closed. */
     suspend fun shutdown() {
@@ -646,14 +698,53 @@ class DarkLordApplication : Application() {
 
     fun createScreenCaptureConsentIntent(): Intent = screenCaptureAdapter.createConsentIntent()
 
-    suspend fun saveOpenAiApiKey(value: String): CredentialOutcome {
-        val owner = principals.owner() ?: return CredentialOutcome.DENIED
-        return openAiCredentials.set(owner, value)
+    /** A snapshot of what is set up, read from the phone each time. */
+    suspend fun setupState(): com.fsaint.androidagent.ui.SetupState {
+        val owner = principals.owner()
+        val roles = getSystemService(RoleManager::class.java)
+        val configurations = mcpConfigurations()
+        val access = communicationsAccessStatus()
+        val states = mcpConnections.states.value
+        return com.fsaint.androidagent.ui.SetupState(
+            ownerNumber = owner?.e164,
+            ownerSet = owner != null,
+            model = modelConnection(),
+            telegramTokenSaved = runCatching { telegramBotCredentials.apiToken() }.isSuccess,
+            telegramOwnerId = telegramOwnerChat.read(),
+            telegramLink = telegramUpdates.link.value,
+            granted = (com.fsaint.androidagent.ui.PhoneFeature.entries.flatMap { it.permissions } + com.fsaint.androidagent.ui.SMS_PERMISSIONS)
+                .filterTo(mutableSetOf()) { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED },
+            defaultSmsApp = access.smsRoleHeld,
+            defaultAssistant = roles.isRoleHeld(RoleManager.ROLE_ASSISTANT),
+            readsNotifications = access.notificationListenerEnabled,
+            controlsApps = isNotificationListenerEnabled(packageName, Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)),
+            notificationsAllowed = BackgroundRuntimeNotificationGate(this).canShowRuntimeNotification(),
+            batteryUnrestricted = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+            running = BootRecoveryDependencies.coordinator.isRunning,
+            services = configurations.size,
+            servicesWorking = configurations.count { states[it.id]?.status == "READY" },
+        )
     }
 
-    suspend fun saveOpenAiModel(value: String): Boolean {
+    suspend fun modelConnection() = ModelConnection(
+        modelSettings.provider(),
+        ModelProvider.entries.associateWith(modelSettings::model),
+        ModelProvider.entries.filterTo(mutableSetOf()) { modelCredentials.getValue(it).hasKey() },
+    )
+
+    suspend fun saveModelApiKey(provider: ModelProvider, value: String): CredentialOutcome {
+        val owner = principals.owner() ?: return CredentialOutcome.DENIED
+        return modelCredentials.getValue(provider).set(owner, value)
+    }
+
+    suspend fun chooseModelProvider(provider: ModelProvider): Boolean {
         val owner = principals.owner() ?: return false
-        return modelSettings.setModel(owner, value)
+        return modelSettings.setProvider(owner, provider)
+    }
+
+    suspend fun saveModel(provider: ModelProvider, value: String): Boolean {
+        val owner = principals.owner() ?: return false
+        return modelSettings.setModel(owner, provider, value)
     }
 
     suspend fun saveTelegramBotToken(value: String): CredentialOutcome {
@@ -687,13 +778,28 @@ class DarkLordApplication : Application() {
         screenCaptureAdapter.acceptGrant(resultCode, data)
     }
 
+    private suspend fun acceptMessage(event: AgentEvent) {
+        inbox.accept(event)
+        val channel = checkNotNull(DurableInbox.channelOf(event))
+        if (answerStoredMessages(channel) != null || runtimeStoppedByOwner) return
+        // The runtime is down (process restart, app update). Bring it back, and answer either way.
+        runCatching { startBackgroundRuntime() }
+            .onFailure { android.util.Log.w("DarkLordInbox", "runtime start refused: ${it::class.simpleName}") }
+        applicationScope.launch { inbox.drain(channel) }
+    }
+
+    /** Null when the runtime is not running; the messages stay stored. */
+    private fun answerStoredMessages(channel: String): Job? = runtimeCoordinator.launch { inbox.drain(channel) }
+
+    /** Stop means stop: messages are stored but not answered until the owner starts the runtime again. */
+    var runtimeStoppedByOwner: Boolean
+        get() = inboxPreferences.getBoolean("stopped_by_owner", false)
+        set(value) { inboxPreferences.edit().putBoolean("stopped_by_owner", value).apply() }
+
     private fun dispatch(event: AgentEvent, channel: String) {
-        val block: suspend () -> Unit = { dispatchNow(event, channel) }
-        if (channel in SERVICE_OWNED_CHANNELS) {
-            runtimeCoordinator.launch(block)
-        } else {
-            applicationScope.launch { block() }
-        }
+        if (DurableInbox.channelOf(event) != null) applicationScope.launch { acceptMessage(event) }
+        else if (channel == "NOTIFICATION") runtimeCoordinator.launch { dispatchNow(event, channel) }
+        else applicationScope.launch { dispatchNow(event, channel) }
     }
 
     private suspend fun dispatchNow(event: AgentEvent, channel: String) {
@@ -769,7 +875,7 @@ class DarkLordApplication : Application() {
             android.Manifest.permission.READ_CALL_LOG,
             android.Manifest.permission.CALL_PHONE,
         )
-        val SERVICE_OWNED_CHANNELS = setOf("SMS", "NOTIFICATION", "TELEGRAM")
+        const val INBOX_SWEEP_MS = 60_000L
     }
 }
 

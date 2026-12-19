@@ -70,6 +70,8 @@ private object NoQueuedRuntimeWork : AgentRuntimeWorkLifecyclePort {
 class AgentRuntimeCoordinator(
     private val updates: TelegramUpdatesLifecyclePort,
     private val queuedWork: AgentRuntimeWorkLifecyclePort = NoQueuedRuntimeWork,
+    /** Work that runs for as long as the runtime does, such as answering stored messages. */
+    private val whileRunning: (suspend () -> Unit)? = null,
 ) : AgentRuntimeRecovery {
     private val lifecycleLock = Any()
     private var activeJob: Job? = null
@@ -85,6 +87,7 @@ class AgentRuntimeCoordinator(
             if (stopBarrier != null || activeJob?.isActive == true) return
             queuedWork.start()
             activeJob = updates.start()
+            whileRunning?.let(queuedWork::launch)
         }
     }
 

@@ -35,7 +35,7 @@ data class VideoStartRequest(
     val maxWidth: Int = 1280,
     val maxHeight: Int = 720,
     val maxDurationMs: Long = 60_000,
-    val maxBytes: Int = 16_000_000,
+    val maxBytes: Int = 45_000_000,
 )
 
 data class VideoClip(

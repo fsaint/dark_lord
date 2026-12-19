@@ -45,6 +45,11 @@ import com.fsaint.androidagent.model.VerificationState
     @Query("SELECT EXISTS(SELECT 1 FROM events WHERE id = :id)") suspend fun contains(id: String): Boolean
     @Query("SELECT deliveryState FROM events WHERE id = :id") suspend fun deliveryState(id: String): String?
     @Query("SELECT * FROM events WHERE deliveryState != 'COMPLETED' ORDER BY occurredAtEpochMs LIMIT 1") suspend fun nextUndelivered(): EventEntity?
+    /** rowid is arrival order; message timestamps are too coarse and may tie. */
+    @Query("SELECT * FROM events WHERE deliveryState != 'COMPLETED' AND type = :type ORDER BY rowid") suspend fun pending(type: String): List<EventEntity>
+    @Query("UPDATE events SET deliveryState = 'COMPLETED' WHERE deliveryState != 'COMPLETED'") suspend fun completeAll(): Int
+    @Query("SELECT tool FROM tool_effects WHERE eventId = :eventId") suspend fun toolsStartedFor(eventId: String): List<String>
+    @Query("DELETE FROM tool_effects WHERE eventId = :eventId") suspend fun deleteToolEffects(eventId: String)
     @Query("UPDATE events SET deliveryState = 'COMPLETED' WHERE id = :id") suspend fun markCompleted(id: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPendingReply(entity: PendingReplyEntity)
     @Query("SELECT * FROM pending_replies WHERE eventId = :eventId") suspend fun pendingReply(eventId: String): PendingReplyEntity?

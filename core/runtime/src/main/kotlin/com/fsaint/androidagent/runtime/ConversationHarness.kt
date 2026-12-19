@@ -43,12 +43,13 @@ data class ConversationImage(
 }
 
 sealed interface ConversationResponse {
-    data class Tool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null) : ConversationResponse
+    /** [claudeContent] is the reply exactly as Claude sent it. Its reasoning must go back unchanged with the tool result. */
+    data class Tool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null, val claudeContent: String? = null) : ConversationResponse
     data class Final(val text: String) : ConversationResponse
 }
 
 sealed interface ConversationTurn {
-    data class AssistantTool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null) : ConversationTurn
+    data class AssistantTool(val call: ToolCall, val callId: String? = null, val argumentsJson: String? = null, val claudeContent: String? = null) : ConversationTurn
     data class ToolOutput(val call: ToolCall, val result: ToolResult<Any>, val callId: String? = null) : ConversationTurn
     data class AssistantFinal(val text: String) : ConversationTurn
 }
@@ -159,7 +160,7 @@ class ConversationHarness(
                         withContext(NonCancellable) { request.onToolResult?.invoke(transcript.nextTurn, response.call, blocked) }
                         currentCoroutineContext().ensureActive()
                         transcript = transcript.copy(turns = transcript.turns +
-                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) +
+                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson, response.claudeContent) +
                             ConversationTurn.ToolOutput(response.call, blocked, response.callId), nextTurn = transcript.nextTurn + 1)
                         continue
                     }
@@ -174,7 +175,7 @@ class ConversationHarness(
                             payload = "This identical request cannot be retried safely or its retry budget is exhausted. Choose another approach or explain the observed failure.",
                             error = priorResult.result.error, recoverable = false)
                         transcript = transcript.copy(turns = transcript.turns +
-                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) +
+                            ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson, response.claudeContent) +
                             ConversationTurn.ToolOutput(response.call, blocked, response.callId), nextTurn = transcript.nextTurn + 1)
                         continue
                     }
@@ -217,7 +218,7 @@ class ConversationHarness(
                     withContext(NonCancellable) { request.onToolResult?.invoke(turn, executionCall, result) }
                     currentCoroutineContext().ensureActive()
                     transcript = transcript.copy(
-                        turns = transcript.turns + ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson) + ConversationTurn.ToolOutput(response.call, result, response.callId),
+                        turns = transcript.turns + ConversationTurn.AssistantTool(response.call, response.callId, response.argumentsJson, response.claudeContent) + ConversationTurn.ToolOutput(response.call, result, response.callId),
                         nextTurn = transcript.nextTurn + 1,
                     )
                 }
@@ -245,12 +246,13 @@ class ConversationHarness(
 }
 
 /**
- * The app, not the model, decides where a Telegram photo goes and which photo "it" refers to:
+ * The app, not the model, decides where a Telegram file goes and which file "it" refers to:
  * the destination is the current Telegram chat (or the configured owner chat elsewhere), and a
- * missing artifact id means the image produced earlier in this request or the request's photo.
+ * missing artifact id means the file produced earlier in this request or the request's photo.
  */
 private fun ToolCall.withConversationBindings(request: ConversationRequest, transcript: ConversationTranscript): ToolCall {
-    if (name != "telegram.send_photo") return this
+    if (name != "telegram.send_photo" && name != "telegram.send_file") return this
+    val photoOnly = name == "telegram.send_photo"
     val bound = arguments.toMutableMap()
     bound.remove("chatId")
     if (request.session.channel.uppercase() == "TELEGRAM") {
@@ -261,11 +263,20 @@ private fun ToolCall.withConversationBindings(request: ConversationRequest, tran
         val producedThisRequest = transcript.turns.asReversed()
             .filterIsInstance<ConversationTurn.ToolOutput>()
             .firstNotNullOfOrNull { output ->
-                (output.result.payload as? com.fsaint.androidagent.model.ArtifactRef)
-                    ?.takeIf { output.result.success && it.mimeType.startsWith("image/") }?.id
+                output.result.takeIf { it.success }?.payload?.producedArtifact()
+                    ?.takeIf { (_, mimeType) -> !photoOnly || mimeType.startsWith("image/") }?.first
             }
         val chosen = producedThisRequest ?: request.currentArtifactId
         if (chosen != null) bound["artifactId"] = chosen else bound.remove("artifactId")
     }
     return copy(arguments = bound)
+}
+
+/** The id and type of a file a tool made: returned directly, or inside a background job's result. */
+private fun Any.producedArtifact(): Pair<String, String>? = when (this) {
+    is com.fsaint.androidagent.model.ArtifactRef -> id to mimeType
+    is Map<*, *> -> (this["artifact"] as? Map<*, *>)?.let { artifact ->
+        (artifact["id"] as? String)?.let { id -> id to (artifact["mimeType"] as? String).orEmpty() }
+    }
+    else -> null
 }

@@ -27,7 +27,9 @@ import com.fsaint.androidagent.capabilities.camera.CameraVideoStopOutcome
 import com.fsaint.androidagent.capabilities.camera.VideoStartRequest
 import com.fsaint.androidagent.diagnostics.DiagnosticsRepository
 import com.fsaint.androidagent.ui.DebugScreen
-import com.fsaint.androidagent.ui.OpenAssistantScreen
+import com.fsaint.androidagent.ui.SettingsPage
+import com.fsaint.androidagent.ui.SettingsScreen
+import com.fsaint.androidagent.ui.SetupState
 import com.fsaint.androidagent.model.PrincipalRole
 import com.fsaint.androidagent.model.ScopedAgentSession
 import com.fsaint.androidagent.model.ToolCall
@@ -65,22 +67,19 @@ class PrototypeAcceptanceTest {
     @Test fun diagnosticsSurfaceIsReachableFromAssistantSurface() {
         compose.setContent {
             var open by remember { mutableStateOf(false) }
-            if (open) DebugScreen(DiagnosticsRepository(), onBack = {}) else OpenAssistantScreen(
-                onRequestAssistantRole = {}, onRequestCapabilityPermissions = {}, onOpenDiagnostics = { open = true },
-            )
+            if (open) DebugScreen(DiagnosticsRepository(), onBack = {}) else SettingsScreen(SetupState(), onOpen = { open = it == SettingsPage.ADVANCED }, onBack = {})
         }
-        compose.onNodeWithText("Diagnostics").performScrollTo().performClick()
-        compose.onNodeWithText("Read-only local health snapshot. Sensitive values are redacted.").assertIsDisplayed()
+        compose.onNodeWithText("Advanced").performScrollTo().performClick()
+        compose.onNodeWithText("Private values are hidden.").assertIsDisplayed()
     }
 
     @Test fun ownerSetupAppearsBeforeCredentialSetup() {
         compose.setContent {
-            OpenAssistantScreen(onRequestAssistantRole = {}, onRequestCapabilityPermissions = {})
+            SettingsScreen(SetupState(), onOpen = {}, onBack = {})
         }
 
-        compose.onNodeWithText("Owner setup").assertIsDisplayed()
-        compose.onNodeWithText("Set owner and communications").assertIsDisplayed()
-        compose.onNodeWithText("Model connection").assertIsDisplayed()
+        compose.onNodeWithText("Add your phone number").assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsDisplayed()
     }
 
     @Test fun ungrantedPrincipalCannotCallScopedTool() = runBlocking {
